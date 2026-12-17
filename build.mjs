@@ -29,6 +29,8 @@ const licenses = [
 ]
 const notices = [
   'notices/onnxruntime.txt',
+  'node_modules/qrcode/license',
+  'node_modules/dijkstrajs/LICENSE.md',
   ...licenses.map((name) => `node_modules/${name}/LICENSE`),
   'node_modules/libphonenumber-js/LICENSE.Apache',
   'models/indra-tiny/LICENSE',

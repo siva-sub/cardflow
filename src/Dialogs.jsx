@@ -1,24 +1,10 @@
 import { useEffect, useState, useRef } from 'preact/hooks'
 import { getCountries, getCountryCallingCode } from 'libphonenumber-js/min'
-import {
-  X,
-  FileJson,
-  FileSpreadsheet,
-  Contact,
-  Check,
-  QrCode,
-  Trash2,
-  RefreshCw,
-  Download,
-  Copy,
-  ChevronRight,
-  Info,
-  ShieldCheck,
-  Scan,
-} from 'lucide-preact'
+import { X, Check, Trash2, RefreshCw, Download, Info, ShieldCheck, Scan } from 'lucide-preact'
 import { Crop } from './Crop.jsx'
 import { Tour } from './Tour.jsx'
-import { csv, groups, labels, normalize, scriptNames, vCards } from './contacts.js'
+import { QRSource } from './QRSource.jsx'
+import { labels, normalize, scriptNames } from './contacts.js'
 import * as store from './store.js'
 
 export function Dialog({ title, close, children, wide }) {
@@ -191,104 +177,6 @@ export function Instructions({ install, close }) {
   )
 }
 
-function readURL(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(blob)
-  })
-}
-function download(blob, filename) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = filename
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-}
-const formats = [
-  ['vcf', 'text/vcard', Contact, 'Phone contacts', 'vCard · Import into Apple or Google Contacts'],
-  [
-    'csv',
-    'text/csv',
-    FileSpreadsheet,
-    'Spreadsheet or CRM',
-    'CSV · One row per contact, including session and QR data',
-  ],
-  [
-    'json',
-    'application/json',
-    FileJson,
-    'Full scan archive',
-    'JSON · Contact fields, source images, OCR and original QR data',
-  ],
-]
-export function Export({ cards, data, close }) {
-  const list = groups(cards, data.settings.region)
-  const unchecked = list.filter((g) => !g.fields.email && !g.fields.phone).length
-  const [loading, setLoading] = useState(false),
-    [error, setError] = useState(false)
-  async function write(ext, type) {
-    setLoading(true)
-    setError(false)
-    try {
-      let output
-      if (ext === 'vcf') output = vCards(list)
-      else if (ext === 'csv') output = csv(list, data.sessions)
-      else {
-        const parts = [
-          '{"format":"cardflow/1","sessions":',
-          JSON.stringify(data.sessions.filter((s) => cards.some((c) => c.sid === s.id))),
-          ',"contacts":[',
-        ]
-        for (const [i, { members, ...contact }] of list.entries()) {
-          const sources = []
-          for (const { id, thumb, ...card } of members) {
-            sources.push({ id, ...card, image: await readURL(await store.imageFor(id)) })
-          }
-          parts.push(new Blob([i ? ',' : '', JSON.stringify({ ...contact, sources })]))
-        }
-        parts.push(']}')
-        output = new Blob(parts)
-      }
-      download(
-        new Blob([output], { type: type + ';charset=utf-8' }),
-        `cardflow-${new Date().toISOString().slice(0, 10)}.${ext}`,
-      )
-      close()
-    } catch {
-      setError(true)
-      setLoading(false)
-    }
-  }
-  return (
-    <Dialog title="Export contacts" close={close}>
-      <p>
-        {cards.length} {cards.length === 1 ? 'scan' : 'scans'} · {list.length} unique{' '}
-        {list.length === 1 ? 'contact' : 'contacts'}. Matching scans are grouped without deleting
-        originals.
-      </p>
-      {unchecked > 0 && <p>{unchecked} without phone or email. Check their details before importing.</p>}
-      <div class="choices">
-        {formats.map(([ext, type, Icon, title, note]) => (
-          <button key={ext} class="choice" disabled={loading} onClick={() => write(ext, type)}>
-            <Icon />
-            <div>
-              <strong>{title}</strong>
-              <p>{note}</p>
-            </div>
-            <ChevronRight />
-          </button>
-        ))}
-      </div>
-      {loading && <p role="status">Preparing download…</p>}
-      {error && <p role="alert">Could not create the file. Try a smaller batch.</p>}
-    </Dialog>
-  )
-}
-
 export function Review({ card, close, showExport, report }) {
   const [crop, setCrop] = useState(false)
   const [fields, setFields] = useState(card.fields),
@@ -342,26 +230,13 @@ export function Review({ card, close, showExport, report }) {
             {!!card.correctedDegrees && !card.fixed && <small>Auto-straightened</small>}
           </div>
           {card.qr.map((text, i) => (
-            <details key={i} open={i === 0}>
-              <summary>
-                <QrCode size={16} /> QR data {card.qr.length > 1 && i + 1}
-              </summary>
-              <pre>{text}</pre>
-              <button
-                class="link"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(text)
-                    report('QR data copied')
-                  } catch {
-                    report('Select the text to copy it.')
-                  }
-                }}
-              >
-                <Copy size={15} />
-                Copy data
-              </button>
-            </details>
+            <QRSource
+              key={i}
+              text={text}
+              index={i}
+              count={card.qr.length}
+              region={store.snapshot().settings.region}
+            />
           ))}
           {card.raw && (
             <details>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { site } from './site.js'
 import { scenes } from './scenes.js'
+import { checkLayouts } from './layout.js'
 
 await scenes()
 await site(async (page, url) => {
@@ -26,6 +27,7 @@ await site(async (page, url) => {
   await page.goto(url)
   await ready()
   await page.screenshot({ path: 'test-results/desktop.png' })
+  await checkLayouts(page)
   await click('How to scan')
   await click('Next')
   await click('Next')
@@ -138,6 +140,9 @@ await site(async (page, url) => {
   await show('paper')
   await waitFor(2)
   await page.screenshot({ path: 'test-results/automatic.png' })
+  await click('Card layout')
+  await page.getByRole('button', { name: /Custom grid/ }).click()
+  await page.getByRole('button', { name: 'Close' }).click()
   await observe()
   assert.equal(await rows.count(), 2)
   await show('other')
@@ -150,9 +155,24 @@ await site(async (page, url) => {
   await click('New session')
   await click('Start session')
   await click('Card layout')
-  await click('Use 1 × 2 grid')
+  await page.getByRole('button', { name: /Side by side/ }).click()
+  await show('two')
+  await click('Start camera')
+  await page.locator('.grid-lines line').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('.grid-lines line').getAttribute('x1'), '50')
+  await waitFor(2)
+  await click('Card layout')
+  await page.getByRole('button', { name: /Side by side/ }).click()
+  await observe()
+  assert.equal(await rows.count(), 2)
+  await click('Stop camera')
+  await click('New session')
+  await click('Start session')
+  await page.getByText('No cards yet').waitFor()
   await page.locator('input[type=file]').setInputFiles('test-results/two.png')
   await waitFor(2)
+  assert.match((await rows.allTextContents()).join(), /Maya Chen/)
+  assert.match((await rows.allTextContents()).join(), /Alex Lee/)
   for (const width of [320, 390, 820, 1024]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.evaluate(() => document.body.scrollWidth), width)

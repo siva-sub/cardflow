@@ -559,11 +559,6 @@ p {
   display: block;
   pointer-events: none;
 }
-.grid-lines {
-  background-image:
-    linear-gradient(to right, #ffffffa0 1px, transparent 2px),
-    linear-gradient(to bottom, #ffffffa0 1px, transparent 2px);
-}
 .outline polygon {
   fill: #55e9b60e;
   stroke: #53efac;
@@ -967,12 +962,6 @@ input[type='checkbox'] {
   border: 1px solid var(--line);
   max-height: 36vh;
   object-fit: contain;
-}
-.grid-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 15px;
-  margin-top: 18px;
 }
 .source details {
   padding: 14px 0;

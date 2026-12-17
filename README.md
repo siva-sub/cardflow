@@ -35,17 +35,40 @@ The screenshots use fictional contacts and a simulated camera feed.
 
 ## Features
 
-- **Scan a stack or a whole table.** Cardflow keeps reading earlier scans while you capture more. For cards arranged in rows, choose **Layout** and match the grid.
+- **Scan a stack or a whole table.** Tap **Layout** and pick the picture that matches your cards: one, side by side, stacked, or four. For a larger sheet, adjust **Custom grid** and check the preview.
 - **Straighten tilted cards.** The scanner corrects rotation and perspective. If it misses an edge, use **Crop & rotate** to drag the four corners yourself.
 - **Read print and QR codes together.** Automatic recognition checks Latin text, Simplified Chinese and Korean line by line. A single card can use more than one script. QR links never open automatically.
 - **Keep events separate.** Name a session after a conference or meeting. Resume it later, or search all sessions from **Contacts**.
 - **Group duplicates without losing the originals.** Cardflow matches personal email addresses or a name and phone number. A shared office number alone won’t merge two people. Set the default country in **Settings** to normalize local numbers.
 
+## Take your contacts with you
+
+A QR code can be a contact, not just a link. Tap **Save QR contact (.vcf)** to save the details encoded in a vCard or MECARD. To include the print on the card and your edits, use **Export** instead.
+
+Name a session after your event. **Export** shows how many separate contacts you have, even if you scanned someone twice.
+
 | If you want to… | Choose | What you get |
 | --- | --- | --- |
 | Add people to Apple or Google Contacts | **Phone contacts** | A vCard (`.vcf`) for each grouped contact in one file |
-| Follow up in a spreadsheet or CRM | **Spreadsheet or CRM** | A CSV with one row per contact, session details and QR data |
+| Import into a CRM | **Spreadsheet or CRM** | A CSV with one row per contact, session details and QR data |
+| Assign next steps after an event | **Follow-up tracker** | Contact details, notes and space for the owner, next step, date and status |
+| Email people who opted in | **Email list** | Unique addresses to copy into Bcc or download as text |
+| Share a contact sheet | **Printable directory** | Print or save as PDF, with optional contact QR codes and no private notes |
+| Check every scan, including repeats | **Scan log** | A chronological CSV with original OCR and QR data |
 | Keep the images and original text | **Full scan archive** | JSON with contact fields, card images, raw text and QR payloads |
+
+For a single contact, **Contact QR & print** turns the reviewed details into a scannable vCard. It leaves out your private notes.
+
+<details>
+<summary>See the layout picker, QR contact and session exports</summary>
+
+<p align="center">
+  <img src="docs/images/layout.png" width="31%" alt="Choose the illustrated layout that matches the cards">
+  <img src="docs/images/qr.png" width="31%" alt="Review a vCard and save a QR contact">
+  <img src="docs/images/exports.png" width="31%" alt="Session export choices for contacts, follow-up and original scans">
+</p>
+
+</details>
 
 ## Install on your phone
 

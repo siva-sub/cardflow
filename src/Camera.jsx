@@ -11,9 +11,8 @@ import {
   LoaderCircle,
   Check,
   CameraOff,
-  LayoutGrid,
 } from 'lucide-preact'
-import { Dialog } from './Dialogs.jsx'
+import { GridLines, LayoutButton, LayoutGuide, LayoutPicker } from './LayoutPicker.jsx'
 import { ScannerArt } from './Artwork.jsx'
 import { monitor } from './capture.js'
 import * as store from './store.js'
@@ -38,8 +37,6 @@ export function CameraView({ settings, paused, report, count }) {
     [error, setError] = useState('')
   const [layout, setLayout] = useState(null),
     [choosing, choose] = useState(false)
-  const [rows, setRows] = useState(1),
-    [cols, setCols] = useState(2)
   const [expanded, expand] = useState(false),
     [drag, setDrag] = useState(false)
   const [torch, setTorch] = useState(null),
@@ -115,7 +112,7 @@ export function CameraView({ settings, paused, report, count }) {
       if (document.hidden) stop()
     }
     const key = (e) => {
-      if (e.key === 'Escape') expand(false)
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) expand(false)
     }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('keydown', key)
@@ -167,6 +164,17 @@ export function CameraView({ settings, paused, report, count }) {
   useEffect(() => {
     tracker.current?.enable(settings.auto && !paused && !choosing)
   }, [settings.auto, paused, choosing])
+  function applyLayout(next) {
+    choose(false)
+    // Keep the active tracker when reselecting a layout so held cards stay suppressed.
+    if (layout?.rows === next?.rows && layout?.cols === next?.cols) return
+    tracker.current?.stop()
+    clearTimeout(feedback.current)
+    setSaved(false)
+    setOutline(null)
+    setHint('search')
+    setLayout(next)
+  }
   async function light() {
     try {
       await stream.current.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !torch }] })
@@ -199,57 +207,8 @@ export function CameraView({ settings, paused, report, count }) {
       }}
     >
       <video muted playsInline autoPlay ref={video} />
-      {choosing && (
-        <Dialog title="Card layout" close={() => choose(false)}>
-          <p>
-            Auto detects separate cards in the camera or an upload. Leave a visible gap between cards.
-            For a tightly packed sheet, align one card in each grid cell.
-          </p>
-          <div class="grid-options">
-            {[
-              ['Rows', rows, setRows],
-              ['Columns', cols, setCols],
-            ].map(([label, val, change]) => (
-              <label key={label}>
-                {label}
-                <select value={val} onChange={(e) => change(Number(e.target.value))}>
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <option key={i} value={i}>
-                      {i}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <div class="actions">
-            <button
-              class="btn"
-              onClick={() => {
-                setLayout(null)
-                choose(false)
-              }}
-            >
-              Auto detect
-            </button>
-            <button
-              class="btn primary"
-              onClick={() => {
-                setLayout({ rows, cols })
-                choose(false)
-              }}
-            >
-              Use {rows} × {cols} grid
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {active && layout && (
-        <div
-          class="grid-lines"
-          style={{ backgroundSize: `${100 / layout.cols}% ${100 / layout.rows}%` }}
-        />
-      )}
+      {choosing && <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />}
+      {active && layout && <GridLines layout={layout} />}
       <input
         ref={fileInput}
         hidden
@@ -266,22 +225,23 @@ export function CameraView({ settings, paused, report, count }) {
           type="button"
           class="auto"
           role="switch"
+          aria-label="Auto capture"
           aria-checked={settings.auto}
           onClick={() => store.settings({ auto: !settings.auto })}
         >
           <span class="toggle" />
-          Auto capture
+          <span>
+            Auto<span class="auto-label"> capture</span>
+          </span>
         </button>
         <div class="inline">
-          <button
-            class="cam-icon"
-            title="Card layout"
-            aria-label="Card layout"
-            onClick={() => choose(true)}
-          >
-            <LayoutGrid />
-            {layout ? `${layout.rows}×${layout.cols}` : !active && 'Layout'}
-          </button>
+          <LayoutButton
+            layout={layout}
+            open={() => {
+              tracker.current?.enable(false)
+              choose(true)
+            }}
+          />
           {active && torch != null && (
             <button class="cam-icon" aria-label="Toggle flash" onClick={light}>
               {torch ? <Zap /> : <ZapOff />}
@@ -318,6 +278,8 @@ export function CameraView({ settings, paused, report, count }) {
             <CameraOff size={34} />
             {error}
           </div>
+        ) : layout && !active ? (
+          <LayoutGuide layout={layout} />
         ) : (
           !(active && (layout || outline?.length)) && (
             <div class="guide">
@@ -334,8 +296,17 @@ export function CameraView({ settings, paused, report, count }) {
         <div class="controls live-controls">
           <div class="hint" role="status">
             {saved && <Check size={16} />}
-            {saved ? 'Saved' : hints[hint]}
-            {outline?.length > 1 && ` · ${outline.length} detected`}
+            {saved
+              ? 'Saved'
+              : hint === 'search' && layout
+                ? layout.rows * layout.cols === 1
+                  ? 'Fill the frame with one card'
+                  : 'One card per box'
+                : hints[hint]}
+            {layout
+              ? layout.rows * layout.cols > 1 &&
+                ` · ${outline?.length || 0}/${layout.rows * layout.cols} boxes`
+              : outline?.length > 1 && ` · ${outline.length} detected`}
             {expanded && ` · ${count} total`}
           </div>
           <div class="inline">

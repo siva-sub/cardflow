@@ -23,9 +23,10 @@ import {
   Image as Picture,
 } from 'lucide-preact'
 import { CameraView } from './Camera.jsx'
-import { Dialog, Export, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
+import { Dialog, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
+import { Export } from './Exports.jsx'
 import { EmptyArt } from './Artwork.jsx'
-import { groups } from './contacts.js'
+import { groups, qrKind } from './contacts.js'
 import * as store from './store.js'
 import './app.css'
 
@@ -47,6 +48,7 @@ const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
 
 function CardRow({ card, open, duplicate }) {
+  const contactQR = card.qr.map(qrKind).find(kind=>kind==='vCard' || kind==='MECARD')
   const needsReview = card.error || (!card.fields.email && !card.fields.phone && !card.qr.length)
   return (
     <button class="row card-row" disabled={card.pending} onClick={() => open({ card })}>
@@ -62,7 +64,7 @@ function CardRow({ card, open, duplicate }) {
       ) : (
         <>
           {duplicate && <small class="tag">Match</small>}
-          {!!card.qr.length && <QrCode class="qr" aria-label="QR data" size={17} />}
+          {!!card.qr.length && <QrCode class="qr" aria-label={contactQR ? `QR contact: ${contactQR}` : "QR data"} size={17} />}
           {needsReview && <TriangleAlert class="warning" size={17} />}
           <ChevronRight size={17} />
         </>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { site } from './site.js'
+import { checkLayouts } from './layout.js'
 
 async function verify(page, url) {
   const context = page.context()
@@ -51,6 +52,7 @@ async function verify(page, url) {
   const offline = await page.reload()
   assert.ok(offline.fromServiceWorker())
   await ready()
+  await checkLayouts(page)
   await click('Try a sample card')
   await page.getByText('Maya Chen', { exact: true }).waitFor()
   await page.locator('input[type=file]').setInputFiles('docs/images/test-cards.png')

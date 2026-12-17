@@ -27,14 +27,39 @@ export function rectify(image, corners) {
   return flat
 }
 
+// Reuse the detector worker for a QR-only check before discarding a dense upload.
+async function contactCodes(canvas) {
+  const small = fit(canvas, 1350)
+  const image = pixels(small)
+  const probe = new Worker('./detector.js', { type: 'module' })
+  try {
+    const quads = await new Promise((resolve, reject) => {
+      probe.onmessage = (e) => resolve(e.data)
+      probe.onerror = reject
+      probe.postMessage({ image, codesOnly: true }, [image.data.buffer])
+    })
+    return quads.map((q) =>
+      q.map(({ x, y }) => ({
+        x: (x * canvas.width) / small.width,
+        y: (y * canvas.height) / small.height,
+      })),
+    )
+  } finally {
+    probe.terminate()
+  }
+}
+
 export async function fromFile(file, layout) {
   const bitmap = await createImageBitmap(file)
   // Bound full RGBA copies on memory-constrained phones.
   const c = fit(bitmap, matchMedia('(max-width: 850px)').matches ? 2560 : 3400)
   bitmap.close()
   const image = pixels(c)
-  const regions = locate(image, layout)
-  if (!regions.length && densePage(image, gridQuads(image, { rows: 1, cols: 1 })[0])) return []
+  let regions = locate(image, layout)
+  if (!regions.length && densePage(image, gridQuads(image, { rows: 1, cols: 1 })[0])) {
+    regions = await contactCodes(c)
+    if (!regions.length) return []
+  }
   // If no border is visible, assume an already cropped card.
   return regions.length ? regions.map((corners) => rectify(image, corners)) : [fit(c)]
 }

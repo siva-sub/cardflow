@@ -50,32 +50,118 @@ export function normalize(fields, region) {
   return out
 }
 
-const unescape = (value) => value.replace(/\\([nN,;:\\])/g, (_, ch) => (/[nN]/.test(ch) ? '\n' : ch))
-function parseCode(raw) {
-  const result = {}
-  const text = raw.trim()
-  const me = /^MECARD:/i.test(text)
-  if (me || /^BEGIN:VCARD/i.test(text)) {
-    const lines = me ? text.slice(7).split(/(?<!\\);/) : text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)
-    for (const line of lines) {
-      const i = line.indexOf(':')
-      if (i < 1) continue
-      const prop = line.slice(0, i).split(';')[0].split('.').at(-1).toUpperCase()
-      const v = line.slice(i + 1)
-      const parts = v.split(me ? /(?<!\\),/ : /(?<!\\);/).map(unescape)
-      if (prop === 'FN') result.name = unescape(v)
-      if (prop === 'N' && !result.name)
-        result.name = [parts[3], parts[1], parts[2], parts[0], parts[4]].filter(Boolean).join(' ')
-      if (prop === 'ORG') result.company = parts.filter(Boolean).join(' · ')
-      if (prop === 'ADR') result.address = parts.filter(Boolean).join(', ')
-      const field = { TITLE: 'title', NOTE: 'notes', TEL: 'phone', EMAIL: 'email', URL: 'website' }[prop]
-      if (field) result[field] = unique([result[field], unescape(v)])
+const qrText = (raw) => (typeof raw === 'string' ? raw.replace(/\0/g, '').trim() : '')
+export function qrKind(raw) {
+  const text = qrText(raw)
+  if (/^BEGIN:VCARD(?:\s|$)/i.test(text)) return 'vCard'
+  if (/^MECARD:/i.test(text)) return 'MECARD'
+  if (/^https?:\/\/\S+$/i.test(text)) return 'Link'
+  if (/^mailto:.+$/i.test(text) || /^[^\s@]+@[^\s@]+\.\w+$/.test(text)) return 'Email'
+  if (/^tel:.+$/i.test(text) || /^\+?\d[\d ().-]{5,}\d$/.test(text)) return 'Phone'
+  return 'Text'
+}
+
+// Split before unescaping: an escaped backslash does not escape the next delimiter.
+function components(value, delimiter) {
+  const parts = []
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '\\') i++
+    else if (value[i] === delimiter) {
+      parts.push(value.slice(start, i))
+      start = i + 1
     }
-  } else if (/^https?:\/\/[^\s]+$/i.test(text)) result.website = text
-  else if (/^mailto:/i.test(text)) result.email = text.slice(7).split('?')[0]
-  else if (/^tel:/i.test(text)) result.phone = text.slice(4)
-  else if (/^[^\s@]+@[^\s@]+\.\w+$/.test(text)) result.email = text
-  return result
+  }
+  return [...parts, value.slice(start)]
+}
+
+const quotedPrintable = /;(?:ENCODING=)?"?QUOTED-PRINTABLE"?(?:;|$)/i
+function unfold(text) {
+  const lines = []
+  for (const line of text.split(/\r\n?|\n/)) {
+    const prev = lines.at(-1)
+    if (prev?.endsWith('=') && quotedPrintable.test(prev.split(':', 1)[0])) {
+      // vCard 2.1 soft breaks can even divide the bytes of one UTF-8 character.
+      lines[lines.length - 1] = prev.slice(0, -1) + line.replace(/^[ \t]/, '')
+    } else if (prev && /^[ \t]/.test(line)) lines[lines.length - 1] += line.slice(1)
+    else lines.push(line)
+  }
+  return lines
+}
+
+function decodeUri(value) {
+  const target = value.replace(/^(tel|mailto):/i, '').split('?', 1)[0]
+  try {
+    return decodeURIComponent(target)
+  } catch {
+    return target
+  }
+}
+
+const unescape = (value) => value.replace(/\\([nN,;:\\])/g, (_, ch) => (/[nN]/.test(ch) ? '\n' : ch))
+const fieldFor = { TITLE: 'title', NOTE: 'notes', TEL: 'phone', EMAIL: 'email', URL: 'website' }
+const decoder = new TextDecoder()
+function decodeCode(raw) {
+  const fields = {}
+  const source = { fields, phones: [] }
+  const text = qrText(raw)
+  const kind = qrKind(text)
+  const me = kind === 'MECARD'
+  if (!me && kind !== 'vCard') {
+    if (kind === 'Link') fields.website = text
+    if (kind === 'Email') fields.email = decodeUri(text).replace(/,/g, '\n')
+    if (kind === 'Phone') fields.phone = decodeUri(text)
+    return source
+  }
+  const lines = me ? components(text.slice(7), ';') : unfold(text)
+  for (const line of lines) {
+    if (/^END:VCARD\s*$/i.test(line)) break
+    const match = line.match(/^((?:[^:"]|"[^"]*")+):([\s\S]*)$/)
+    if (!match) continue
+    const [, header, value] = match
+    const [key, ...params] = header.toUpperCase().split(';')
+    const prop = key.split('.').at(-1)
+    const decode = (v) => {
+      if (quotedPrintable.test(header)) {
+        v = v.replace(/(?:=[0-9a-f]{2})+/gi, (hex) =>
+          decoder.decode(Uint8Array.from(hex.slice(1).split('='), (byte) => parseInt(byte, 16))),
+        )
+      }
+      return unescape(v).replace(/\r\n?/g, '\n').trim()
+    }
+    if (['N', 'ORG', 'ADR'].includes(prop)) {
+      const parts = components(value, me ? ',' : ';').map(decode)
+      if (prop === 'N') source.name = parts.slice(0, 5)
+      if (prop === 'ORG') fields.company = parts.filter(Boolean).join(' · ')
+      if (prop === 'ADR') fields.address = parts.filter(Boolean).join(', ')
+      continue
+    }
+    let v = decode(value)
+    if (!v) continue
+    if (prop === 'FN') fields.name = v
+    const field = fieldFor[prop]
+    if (!field) continue
+    if (prop === 'EMAIL' && /^mailto:/i.test(v)) v = decodeUri(v).replace(/,/g, '\n')
+    if (prop === 'TEL') {
+      if (/^tel:/i.test(v)) v = decodeUri(v)
+      const types = params
+        .flatMap((p) => p.replace(/^TYPE=|"/g, '').split(','))
+        .filter((p) =>
+          /^(HOME|WORK|CELL|VOICE|FAX|PAGER|PREF|MSG|BBS|MODEM|CAR|ISDN|VIDEO|PCS)$/.test(p),
+        )
+      if (types.length) source.phones.push({ value: v, types })
+    }
+    fields[field] = unique([fields[field], v])
+  }
+  if (!fields.name && source.name) {
+    const [family, given, middle, prefix, suffix] = source.name
+    fields.name = [prefix, given, middle, family, suffix].filter(Boolean).join(' ')
+  }
+  return source
+}
+
+export function parseCode(raw) {
+  return decodeCode(raw).fields
 }
 
 const emailRe = /[\w.+%~-]+@[\w.-]+\.[a-z]{2,}/gi
@@ -228,19 +314,15 @@ export function groups(cards, region) {
     const fields = {}
     for (const k of Object.keys(labels)) {
       const values = members.map((c) => c.fields[k]).filter(Boolean)
-      fields[k] = ['phone', 'email', 'website', 'notes'].includes(k)
-        ? unique(values.flatMap(split))
-        : values[0] || ''
+      if (k === 'notes') fields[k] = unique(values)
+      else if (['phone', 'email', 'website'].includes(k)) fields[k] = unique(values.flatMap(split))
+      else fields[k] = values[0] || ''
     }
     return { members, fields, qr: [...new Set(members.flatMap((c) => c.qr))] }
   })
 }
 
-const escapeVC = (s) =>
-  s
-    .replace(/[\\;,]/g, '\\$&')
-    .replace(/\r?\n/g, '\\n')
-    .replace(/\r/g, '')
+const escapeVC = (s) => s.replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n')
 function fold(line) {
   const enc = new TextEncoder()
   let n = 0,
@@ -258,20 +340,38 @@ function fold(line) {
 }
 export function vCards(list) {
   return list
-    .map(({ fields: f, qr }) => {
+    .map(({ fields: f, qr = [] }) => {
+      const sources = qr.map(decodeCode)
       const name = f.name || f.company || split(f.email)[0] || split(f.phone)[0] || 'Scanned card'
-      const rows = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + escapeVC(name), 'N:;' + escapeVC(name) + ';;;']
+      // Only reuse structure when it describes the edited value. Never copy raw properties.
+      const parts = sources.find((s) => s.name && f.name && clean(s.fields.name) === f.name)?.name
+      const n = parts || ['', f.name]
+      const rows = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'FN:' + escapeVC(name),
+        'N:' + Array.from({ length: 5 }, (_, i) => escapeVC(n[i] || '')).join(';'),
+      ]
       if (f.company) rows.push('ORG:' + escapeVC(f.company))
       if (f.title) rows.push('TITLE:' + escapeVC(f.title))
       if (f.address) rows.push('ADR;TYPE=WORK:;;' + escapeVC(f.address) + ';;;;')
+      const phones = sources.flatMap((s) => s.phones)
       for (const [field, tag] of [
         ['email', 'EMAIL'],
         ['phone', 'TEL'],
         ['website', 'URL'],
       ]) {
-        for (const value of split(f[field])) rows.push(tag + ':' + escapeVC(value))
+        for (const value of split(f[field])) {
+          let type = ''
+          if (tag === 'TEL' && phones.length) {
+            const region = parsePhoneNumberFromString(value)?.country
+            const match = phones.find((p) => phone(p.value, region) === value)
+            if (match) type = ';TYPE=' + match.types.join(',')
+          }
+          rows.push(tag + type + ':' + escapeVC(value))
+        }
       }
-      const notes = [f.notes, ...qr.filter((q) => !Object.keys(parseCode(q)).length)]
+      const notes = [f.notes, ...qr.filter((_, i) => !Object.keys(sources[i].fields).length)]
         .filter(Boolean)
         .join('\n')
       if (notes) rows.push('NOTE:' + escapeVC(notes))
@@ -282,8 +382,12 @@ export function vCards(list) {
 
 function cell(s) {
   // Keep untrusted values inert when opened in a spreadsheet.
+  s = String(s ?? '')
   const safe = /^[\s]*[=+@-]/.test(s) ? "'" + s : s
   return `"${safe.replace(/"/g, '""')}"`
+}
+export function csvRows(rows) {
+  return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
 }
 export function csv(list, sessions) {
   const rows = [[...Object.values(labels), 'QR data', 'Sessions', 'Scanned at (UTC)', 'Source count']]
@@ -296,5 +400,5 @@ export function csv(list, sessions) {
       String(members.length),
     ])
   }
-  return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
+  return csvRows(rows)
 }

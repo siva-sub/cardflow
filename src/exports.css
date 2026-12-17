@@ -1,0 +1,169 @@
+.export-summary,
+.qr-person {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: #f0f5ff;
+  border-radius: 13px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.export-summary span,
+.qr-person span {
+  color: #506582;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.export-summary small {
+  color: #875417;
+}
+.export-back {
+  margin: -7px 0 12px;
+  min-height: 32px;
+}
+.choices.export-list {
+  margin-top: 14px;
+  gap: 8px;
+}
+.export-list h3 {
+  margin: 9px 0 2px;
+  font-size: 14px;
+}
+.export-list .choice {
+  justify-content: flex-start;
+  padding: 10px 13px;
+  gap: 12px;
+}
+.export-list .choice div {
+  flex: 1;
+  min-width: 0;
+}
+.export-list .choice:disabled {
+  opacity: 0.5;
+}
+.export-list .choice:hover:not(:disabled) {
+  border-color: #94b4fa;
+  background: #f8faff;
+}
+.export-list .choice p {
+  font-size: 12.5px;
+  line-height: 1.36;
+  margin-top: 3px;
+  color: #576a84;
+}
+.email-export,
+.directory {
+  margin-top: 14px;
+  display: grid;
+  gap: 14px;
+}
+.email-export .btn {
+  padding-inline: 11px;
+}
+.print-option {
+  margin: 20px 0 7px;
+}
+.print-button {
+  width: 100%;
+  margin-top: 14px;
+}
+.directory h1,
+.print-copy {
+  display: none;
+}
+.directory article {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  padding: 14px;
+  font-size: 13px;
+  break-inside: avoid;
+}
+.directory strong,
+.directory span {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  margin-bottom: 3px;
+}
+.directory strong {
+  font-size: 16px;
+}
+.directory .contact-code {
+  width: min(130px, 34vw);
+  flex-shrink: 0;
+}
+.contact-code svg {
+  display: block;
+  width: 100%;
+}
+.single-contact article {
+  flex-direction: column;
+  text-align: center;
+}
+.single-contact .contact-code {
+  width: min(260px, 65vw);
+}
+.source .qr-person {
+  margin-top: 13px;
+}
+.source .qr-source > .link {
+  margin: 10px 0;
+  min-height: 30px;
+}
+.source .qr-source details {
+  border: none;
+  padding-bottom: 0;
+}
+.copy-result {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 420px) {
+  .export-list .choice {
+    padding: 10px;
+    gap: 9px;
+  }
+  .export-list .choice strong {
+    font-size: 14px;
+  }
+  .export-list .choice p {
+    font-size: 12px;
+  }
+  .directory article {
+    padding: 11px;
+  }
+}
+@media print {
+  body:has(.print-copy) {
+    overflow: visible !important;
+    background: white;
+  }
+  body:has(.print-copy) > :not(.print-copy),
+  body:has(.print-copy) dialog,
+  body:has(.print-copy) dialog::backdrop {
+    display: none !important;
+  }
+  .print-copy,
+  .print-copy .directory {
+    display: block;
+  }
+  .print-copy .directory h1 {
+    display: block;
+    font-size: 18pt;
+    letter-spacing: 0;
+    margin: 0 0 16px;
+    overflow-wrap: anywhere;
+  }
+  .print-copy article {
+    margin: 0 0 12px;
+  }
+  .print-copy .contact-code {
+    width: 44mm;
+  }
+}

@@ -5,7 +5,7 @@ const steps = [
   [
     'Show your cards',
     'Start the camera and allow access. Lay cards flat in good light. Leave a gap and keep every edge visible. Sideways cards are rotated automatically.',
-    'For a crowded sheet, choose Layout and match the rows and columns.',
+    'Cards close together? Tap Layout and choose the picture that matches them. Fit one card in each box.',
   ],
   [
     'Swap as soon as you see Saved',

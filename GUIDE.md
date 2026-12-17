@@ -16,7 +16,7 @@ Open the hosted URL directly in a current browser, not an embedded chat preview.
 
 1. **How to scan** opens a skippable animated guide. **Try a sample card** reads a fictional card with a real QR code and saves it to the current session. You can delete the sample from Review.
 2. Tap **Start camera** once, allow access, and leave **Auto capture** on. Hold the phone still long enough for the green outline (three or more consistent frames, roughly a third of a second on a fast device). Change cards when **Saved** appears. The OCR queue continues separately and resumes after reload. A screen wake lock is requested if available. Switching apps or tabs stops the camera.
-3. For several cards, lay them flat with gaps, keep every corner in view and check for **one green outline per card**. The scanner looks for separate paper regions and rejects intersecting crops and dense pages. A sheet beneath the cards can still confuse it. Move closer or choose **Layout** and specify rows and columns for regular sheets. In grid mode align one card inside each cell; cells are cut independently, not semantically segmented. Avoid unrelated text inside a cell. Upload multiple JPG/PNG or browser-supported images the same way. The input is images, not PDFs.
+3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. The layout applies to the camera and to uploaded photos. Choose **Auto detect** again for loose cards. Uploads accept browser-supported images, not PDFs.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
 
@@ -26,6 +26,14 @@ Open the hosted URL directly in a current browser, not an embedded chat preview.
 
 Traditional Chinese characters have limited coverage. Japanese, other writing systems, vertical typesetting, complex logos and handwriting are not supported reliably. A QR code may carry other scripts. Always check names and contact details against the image.
 
+## QR contacts
+
+Point the camera at a printed vCard or MECARD code, or upload a screenshot. If the code is inside a larger card, the scanner reads both. If you see no outline for a code on its own, fill the frame and choose **One card**.
+
+In **Review card**, **Save QR contact (.vcf)** exports just the supported fields from that code. **Export → Phone contacts** includes printed details and your edits as well. Original QR data stays available in Review and the scan archive. A URL is not a vCard: the app never follows it to fetch a contact.
+
+Cardflow reads common vCard 2.1, 3.0 and 4.0 fields and writes vCard 3.0. Quoted-printable input assumes UTF-8. One QR payload is treated as one contact. Custom fields, embedded files and photos are not copied to regenerated vCards.
+
 ## Sessions and outputs
 
 Use the pencil to name a batch and **New session** to start the next one. Sessions persist locally, including images, and can be resumed, renamed, exported or deleted. Contacts searches across sessions. Matching scans are grouped for export without deleting the source records: personal email, normalized name plus phone, name plus common shared mailbox, or matching QR-only records. A name or company number alone is insufficient. Correct wrong matches by editing the source fields. Newer edits take precedence for single-valued fields; distinct email, phone and website values are retained. Settings can supply a default country for local numbers. No region is assumed by default.
@@ -34,6 +42,10 @@ Use the pencil to name a batch and **New session** to start the next one. Sessio
 | --- | --- | --- |
 | VCF | Phone or desktop address book | vCard 3.0, one per grouped contact; UTF-8 folded lines |
 | CSV | Spreadsheet or CRM | Contact fields, QR payloads, sessions and timestamps; formula-like values, including `+` phone numbers, have a protective apostrophe |
+| Follow-up tracker | Sales or event follow-up | One CSV row per contact, including notes and blank columns for owner, next step, date and status |
+| Email list | Contact people who opted in | Copy unique addresses for Bcc or save them one per line as TXT. Nothing is sent automatically. |
+| Printable directory | Team handoff or contact sheet | Use the system print dialog to print or save as PDF where available. Optional QR codes share the displayed contact details, not notes, raw text or scans. |
+| Scan log | Check what was actually scanned | Chronological CSV with a row per scan, including repeats, the group number, original OCR, QR type and contents |
 | JSON | Integration or archival copy | Grouped fields, individual sources, raw text, QR data, session metadata and JPEG data URLs. No in-app restore function. Export large collections in batches. |
 
 Export one scan from Review, the current batch, a past session, a matching group, or the contact search results. Clicking the review image downloads the JPEG. Exports contain personal information; handle them accordingly. Data is local to the browser profile, not end-to-end encrypted or synced. Clearing site data, uninstalling or browser eviction may remove it. Export important contacts regularly.

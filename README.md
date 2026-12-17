@@ -35,6 +35,8 @@ The screenshots use fictional contacts and a simulated camera feed.
 
 ## Features
 
+- **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
+- **Correct a field without retyping.** In Review, tap **Pick text**, choose the right line on the photo, select the field it belongs in and tap **Use text**. Check your changes before saving.
 - **Scan a stack or a whole table.** Tap **Layout** and pick the picture that matches your cards: one, side by side, stacked, or four. For a larger sheet, adjust **Custom grid** and check the preview.
 - **Straighten tilted cards.** The scanner corrects rotation and perspective. If it misses an edge, use **Crop & rotate** to drag the four corners yourself.
 - **Read print and QR codes together.** Automatic recognition checks Latin text, Simplified Chinese and Korean line by line. A single card can use more than one script. QR links never open automatically.
@@ -60,7 +62,13 @@ Name a session after your event. **Export** shows how many separate contacts you
 For a single contact, **Contact QR & print** turns the reviewed details into a scannable vCard. It leaves out your private notes.
 
 <details>
-<summary>See the layout picker, QR contact and session exports</summary>
+<summary>See the scanner, both sides, text correction and exports</summary>
+
+<p align="center">
+  <img src="docs/images/scanner.png" width="31%" alt="Start a single or two-sided scan">
+  <img src="docs/images/both.png" width="31%" alt="Preview both sides before saving one contact">
+  <img src="docs/images/pick.png" width="31%" alt="Assign a recognized line to the correct field">
+</p>
 
 <p align="center">
   <img src="docs/images/layout.png" width="31%" alt="Choose the illustrated layout that matches the cards">

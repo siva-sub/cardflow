@@ -18,11 +18,13 @@ import {
   QrCode,
   FileDown,
   CopyCheck,
+  FlipHorizontal2,
   TriangleAlert,
   Trash2,
   Image as Picture,
 } from 'lucide-preact'
 import { CameraView } from './Camera.jsx'
+import { PairScan } from './PairScan.jsx'
 import { Dialog, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
 import { Export } from './Exports.jsx'
 import { EmptyArt } from './Artwork.jsx'
@@ -43,12 +45,13 @@ const subtitle = (f) =>
   f.phone ||
   f.website ||
   'Review details'
-const when = (time) => new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
+const when = (time) =>
+  new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
 
 function CardRow({ card, open, duplicate }) {
-  const contactQR = card.qr.map(qrKind).find(kind=>kind==='vCard' || kind==='MECARD')
+  const contactQR = card.qr.map(qrKind).find((kind) => kind === 'vCard' || kind === 'MECARD')
   const needsReview = card.error || (!card.fields.email && !card.fields.phone && !card.qr.length)
   return (
     <button class="row card-row" disabled={card.pending} onClick={() => open({ card })}>
@@ -56,7 +59,11 @@ function CardRow({ card, open, duplicate }) {
       <div>
         <strong>{card.pending ? 'Reading card…' : titleOf(card.fields)}</strong>
         <span>
-          {card.pending ? 'Processing on device' : needsReview ? 'Check details' : subtitle(card.fields)}
+          {card.pending
+            ? 'Processing on device'
+            : needsReview
+              ? 'Check details'
+              : subtitle(card.fields)}
         </span>
       </div>
       {card.pending ? (
@@ -64,7 +71,14 @@ function CardRow({ card, open, duplicate }) {
       ) : (
         <>
           {duplicate && <small class="tag">Match</small>}
-          {!!card.qr.length && <QrCode class="qr" aria-label={contactQR ? `QR contact: ${contactQR}` : "QR data"} size={17} />}
+          {card.back && <FlipHorizontal2 class="qr" size={17} aria-label="Both sides" />}
+          {!!card.qr.length && (
+            <QrCode
+              class="qr"
+              aria-label={contactQR ? `QR contact: ${contactQR}` : 'QR data'}
+              size={17}
+            />
+          )}
           {needsReview && <TriangleAlert class="warning" size={17} />}
           <ChevronRight size={17} />
         </>
@@ -279,7 +293,9 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
               </button>
             </div>
             {batch.length ? (
-              batch.map((c) => <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />)
+              batch.map((c) => (
+                <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />
+              ))
             ) : (
               <div class="empty">
                 <EmptyArt />
@@ -447,7 +463,14 @@ function App() {
               </button>
             </div>
             <div class="workspace">
-              <CameraView settings={settings} paused={!!modal} report={report} count={batch.length} />
+              <CameraView
+                settings={settings}
+                paused={!!modal}
+                report={report}
+                count={batch.length}
+                pairing={!!modal?.pair}
+                startPair={() => open({ pair: true })}
+              />
               <CurrentSession
                 current={current}
                 cards={batch}
@@ -468,7 +491,10 @@ function App() {
             </div>
           </>
         ) : (
-          <Library key={tab} {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }} />
+          <Library
+            key={tab}
+            {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }}
+          />
         )}
       </main>
       {modal?.settings && <Settings {...{ settings, close, offline }} />}
@@ -483,7 +509,21 @@ function App() {
           }}
         />
       )}
-      {modal?.card && <Review {...{ card: modal.card, close, showExport, report }} />}
+      {modal?.card && (
+        <Review
+          {...{ card: modal.card, close, showExport, report }}
+          addBack={(card) => open({ pair: true, original: card })}
+        />
+      )}
+      {modal?.pair && (
+        <PairScan
+          card={modal.original}
+          close={close}
+          goBack={() => open({ card: modal.original })}
+          settings={settings}
+          report={report}
+        />
+      )}
       {modal?.export && <Export cards={modal.export} data={data} close={close} />}
       {modal?.group && (
         <Dialog title="Matching scans" close={close}>
@@ -504,8 +544,8 @@ function App() {
       {modal?.remove && (
         <Dialog title="Delete session?" close={close}>
           <p>
-            This will permanently delete “{modal.remove.name}” and its {plural(modal.batch.length)} from
-            this device.
+            This will permanently delete “{modal.remove.name}” and its {plural(modal.batch.length)}{' '}
+            from this device.
           </p>
           <div class="actions">
             <button class="btn" onClick={close}>

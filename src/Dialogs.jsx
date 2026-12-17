@@ -2,9 +2,12 @@ import { useEffect, useState, useRef } from 'preact/hooks'
 import { getCountries, getCountryCallingCode } from 'libphonenumber-js/min'
 import { X, Check, Trash2, RefreshCw, Download, Info, ShieldCheck, Scan } from 'lucide-preact'
 import { Crop } from './Crop.jsx'
+import { PickText } from './PickText.jsx'
 import { Tour } from './Tour.jsx'
 import { QRSource } from './QRSource.jsx'
-import { labels, normalize, scriptNames } from './contacts.js'
+import { labels, scriptNames } from './contacts.js'
+import { withEdits, sideKey } from './sides.js'
+import { storedName } from './printedName.js'
 import * as store from './store.js'
 
 export function Dialog({ title, close, children, wide }) {
@@ -19,7 +22,10 @@ export function Dialog({ title, close, children, wide }) {
       ref={ref}
       class={wide ? 'wide' : ''}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
@@ -48,7 +54,9 @@ export function SessionName({ session, close, done }) {
   return (
     <Dialog title={session ? 'Rename session' : 'New session'} close={close}>
       <form onSubmit={submit}>
-        {!session && <p>Your current scans will stay in Sessions. You can resume them at any time.</p>}
+        {!session && (
+          <p>Your current scans will stay in Sessions. You can resume them at any time.</p>
+        )}
         <label>
           Session name
           <input
@@ -108,12 +116,15 @@ export function Settings({ close, settings, offline }) {
           </select>
         </label>
         <p class="small">
-          Auto checks each line separately. For best results, use horizontal print. Chinese coverage is
-          mainly Simplified.
+          Auto checks each line separately. For best results, use horizontal print. Chinese coverage
+          is mainly Simplified.
         </p>
         <label>
           Default country for local numbers
-          <select value={settings.region} onChange={(e) => store.settings({ region: e.target.value })}>
+          <select
+            value={settings.region}
+            onChange={(e) => store.settings({ region: e.target.value })}
+          >
             <option value="">Keep local numbers as printed</option>
             {countries.map(([c, name]) => (
               <option key={c} value={c}>
@@ -123,16 +134,16 @@ export function Settings({ close, settings, offline }) {
           </select>
         </label>
         <p class="small">
-          Used to format numbers without a country code and match contacts. Numbers with a country code
-          are kept international.
+          Used to format numbers without a country code and match contacts. Numbers with a country
+          code are kept international.
         </p>
         <div class="notice">
           <ShieldCheck />
           <div>
             <strong>{offline}</strong>
             <p>
-              All text and QR recognition runs on this device, even offline after setup. Clearing site
-              data also deletes your saved cards.
+              All text and QR recognition runs on this device, even offline after setup. Clearing
+              site data also deletes your saved cards.
             </p>
           </div>
         </div>
@@ -165,8 +176,8 @@ export function Instructions({ install, close }) {
           <div class="notice">
             <Info />
             <p>
-              Open the installed app online until it shows Offline ready. On some phones the installed
-              app has separate storage, so install before your first batch.
+              Open the installed app online until it shows Offline ready. On some phones the
+              installed app has separate storage, so install before your first batch.
             </p>
           </div>
         </div>
@@ -177,7 +188,15 @@ export function Instructions({ install, close }) {
   )
 }
 
-export function Review({ card, close, showExport, report }) {
+export function Review({ card, close, showExport, report, addBack }) {
+  const [side, selectSide] = useState('front')
+  const source = card[side] || card
+  const [picking, pick] = useState(false)
+  const draft = () => withEdits(card, fields, store.snapshot().settings.region)
+  const printed =
+    card.back?.identity && !card.front.identity
+      ? storedName(card.back.raw)
+      : storedName((card.front || card).raw)
   const [crop, setCrop] = useState(false)
   const [fields, setFields] = useState(card.fields),
     [url, setURL] = useState(),
@@ -185,7 +204,8 @@ export function Review({ card, close, showExport, report }) {
   useEffect(() => {
     let temp,
       alive = true
-    store.imageFor(card.id).then((blob) => {
+    setURL(undefined)
+    store.imageFor(sideKey(card.id, side)).then((blob) => {
       if (alive && blob) {
         temp = URL.createObjectURL(blob)
         setURL(temp)
@@ -195,13 +215,9 @@ export function Review({ card, close, showExport, report }) {
       alive = false
       if (temp) URL.revokeObjectURL(temp)
     }
-  }, [card.id])
+  }, [card.id, side])
   const save = async (exporting) => {
-    const next = {
-      ...card,
-      fields: normalize(fields, store.snapshot().settings.region),
-      edited: Date.now(),
-    }
+    const next = draft()
     await store.save(next)
     if (exporting) showExport([next])
     else {
@@ -209,46 +225,87 @@ export function Review({ card, close, showExport, report }) {
       report('Contact saved')
     }
   }
+  if (picking)
+    return (
+      <Dialog title="Pick text" close={() => pick(false)}>
+        <PickText
+          url={url}
+          source={source}
+          cancel={() => pick(false)}
+          apply={(key, text) => {
+            setFields({ ...fields, [key]: text })
+            pick(false)
+          }}
+        />
+      </Dialog>
+    )
   if (crop)
     return (
       <Dialog title="Straighten card" close={close}>
-        <Crop card={card} url={url} cancel={() => setCrop(false)} close={close} />
+        <Crop card={draft()} side={side} url={url} cancel={() => setCrop(false)} close={close} />
       </Dialog>
     )
   return (
     <Dialog title="Review card" close={close} wide>
       <div class="review">
         <div class="source">
-          <a href={url} download="business-card.jpg" title="Download card image">
-            <img src={url || card.thumb} alt="Captured business card" />
+          {card.back && (
+            <div class="side-switch" role="group" aria-label="Card side">
+              {['front', 'back'].map((s) => (
+                <button key={s} aria-pressed={side === s} onClick={() => selectSide(s)}>
+                  {s === 'front' ? 'Front' : 'Back'}
+                </button>
+              ))}
+            </div>
+          )}
+          <a href={url} download={`business-card-${side}.jpg`} title="Download card image">
+            <img src={url || source.thumb} alt={`Captured card ${side}`} />
           </a>
           <div class="pair adjust">
             <button class="link" disabled={!url} onClick={() => setCrop(true)}>
               <Scan size={17} />
               Crop & rotate
             </button>
-            {!!card.correctedDegrees && !card.fixed && <small>Auto-straightened</small>}
+            {source.raw && (
+              <button class="link" disabled={!url} onClick={() => pick(true)}>
+                Pick text
+              </button>
+            )}
+            {!card.back ? (
+              <button class="link" onClick={() => addBack(draft())}>
+                + Add back
+              </button>
+            ) : side === 'back' ? (
+              <button class="link red" onClick={() => setConfirm('back')}>
+                Remove back
+              </button>
+            ) : (
+              <small>Both sides</small>
+            )}
           </div>
-          {card.qr.map((text, i) => (
+          {!!source.correctedDegrees && !source.fixed && (
+            <small class="correction">Auto-straightened</small>
+          )}
+          {source.qr.map((text, i) => (
             <QRSource
-              key={i}
+              key={`${side}-${i}`}
               text={text}
               index={i}
-              count={card.qr.length}
+              count={source.qr.length}
               region={store.snapshot().settings.region}
             />
           ))}
-          {card.raw && (
+          {source.raw && (
             <details>
               <summary>
-                Original OCR text{scriptNames(card.raw) && ` · ${scriptNames(card.raw)}`}
+                Original OCR text{scriptNames(source.raw) && ` · ${scriptNames(source.raw)}`}
               </summary>
-              <pre>{card.raw}</pre>
-              {!card.error && (
+              <pre>{source.raw}</pre>
+              {!source.error && (
                 <button
                   class="link"
                   onClick={() => {
-                    store.retry(card)
+                    store.retry(draft(), side)
                     close()
                   }}
                 >
@@ -258,19 +315,19 @@ export function Review({ card, close, showExport, report }) {
               )}
             </details>
           )}
-          {(card.error || (!card.raw && !card.qr.length)) && (
+          {(source.error || (!source.raw && !source.qr.length)) && (
             <div class="notice">
               <Info />
               <div>
                 <p>
-                  {card.error
-                    ? `${card.error} failed. Reconnect once to reload local resources.`
+                  {source.error
+                    ? `${source.error} failed. Reconnect once to reload local resources.`
                     : 'No readable text or QR code found. Check the image or enter details manually.'}
                 </p>
                 <button
                   class="link"
                   onClick={() => {
-                    store.retry(card)
+                    store.retry(draft(), side)
                     close()
                   }}
                 >
@@ -282,6 +339,25 @@ export function Review({ card, close, showExport, report }) {
           )}
         </div>
         <div class="fields">
+          {(card.identity || printed.identity) && (
+            <div class="notice">
+              <ShieldCheck size={19} />
+              <div>
+                <strong>Check the printed name</strong>
+                <p>
+                  This looks like an ID. The scan log and archive can include sensitive details.
+                </p>
+                {printed.name && printed.name !== fields.name && (
+                  <button
+                    class="link printed-name"
+                    onClick={() => setFields({ ...fields, name: printed.name })}
+                  >
+                    Use {printed.name}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {Object.entries(labels).map(([key, title]) => {
             const value = fields[key] || ''
             const props = {
@@ -308,14 +384,15 @@ export function Review({ card, close, showExport, report }) {
       <div class="actions sticky">
         {confirm ? (
           <>
-            <strong>Delete this scan?</strong>
+            <strong>{confirm === 'back' ? 'Remove back?' : 'Delete this scan?'}</strong>
             <button class="btn" onClick={() => setConfirm(false)}>
               Cancel
             </button>
             <button
               class="btn danger"
               onClick={async () => {
-                await store.remove([card])
+                if (confirm === 'back') await store.removeBack(draft())
+                else await store.remove([card])
                 close()
               }}
             >

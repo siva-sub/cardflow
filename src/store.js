@@ -1,4 +1,5 @@
-import { extract } from './contacts.js'
+import { refreshIdentity } from './contacts.js'
+import { sideKey, frontOf, readSide, withSides } from './sides.js'
 import { photo, fromFile } from './capture.js'
 
 // Keep thumbnails in the index; larger JPEGs are fetched only on demand.
@@ -41,12 +42,15 @@ export async function init(update, message) {
   report = message
   const open = indexedDB.open(key, 1)
   open.onupgradeneeded = () => {
-    for (const name of ['cards', 'sessions', 'images', 'settings']) open.result.createObjectStore(name)
+    for (const name of ['cards', 'sessions', 'images', 'settings'])
+      open.result.createObjectStore(name)
   }
   db = await request(open)
-  const [cards, sessions, settings] = await Promise.all(['cards', 'sessions', 'settings'].map(readAll))
+  const [cards, sessions, settings] = await Promise.all(
+    ['cards', 'sessions', 'settings'].map(readAll),
+  )
   publish({
-    cards: cards.sort((a, b) => b.time - a.time),
+    cards: cards.map(refreshIdentity).sort((a, b) => b.time - a.time),
     sessions: sessions.sort((a, b) => b.time - a.time),
     settings: { ...data.settings, ...settings[0] },
     ready: true,
@@ -96,6 +100,7 @@ export async function remove(cards, session) {
     for (const id of ids) {
       store('cards').delete(id)
       store('images').delete(id)
+      store('images').delete(sideKey(id, 'back'))
     }
     if (session) store('sessions').delete(session.id)
   })
@@ -137,8 +142,8 @@ export async function importFiles(files, layout) {
     }
   }
 }
-export async function retry(card) {
-  await save({ ...card, pending: true })
+export async function retry(card, pendingSide = 'front') {
+  await save({ ...card, pending: true, pendingSide })
   processNext()
 }
 function run(blob, fixed) {
@@ -165,9 +170,13 @@ async function processNext() {
   try {
     while (data.cards.some((c) => c.pending)) {
       const card = data.cards.findLast((c) => c.pending)
+      const side = card.pendingSide || 'front'
+      const front = frontOf(card)
+      const input = side === 'back' ? card.back : front
+      const key = sideKey(card.id, side)
       let result
       try {
-        result = await run(await imageFor(card.id), card.fixed)
+        result = await run(await imageFor(key), input.fixed)
       } catch (e) {
         console.error(e)
         result = { error: 'Recognition', qr: [], lines: [] }
@@ -177,20 +186,18 @@ async function processNext() {
         worker = null
       }
       if (!data.cards.some((c) => c.id === card.id)) continue
-      const { lines, qr, error } = result
-      const fields = extract(lines, qr, data.settings.region)
-      const retained = card.edited ? card.fields : fields
-      const next = {
-        ...card,
-        thumb: result.thumb || card.thumb,
-        correctedDegrees: result.degrees || card.correctedDegrees,
-        fields: retained,
-        raw: lines.map((l) => l.text).join('\n') || card.raw,
-        qr: qr.length ? qr : card.qr,
-        error,
-        pending: false,
+      const read = readSide(input, result, data.settings.region)
+      const next = withSides(
+        card,
+        side === 'front' ? read : front,
+        side === 'back' ? read : card.back,
+        data.settings.region,
+      )
+      if (side === 'front' && card.back && !card.back.fields) {
+        next.pending = true
+        next.pendingSide = 'back'
       }
-      if (result.image) await replaceImage(next, result.image)
+      if (result.image) await replaceImage(next, result.image, key)
       else await save(next)
     }
   } catch (e) {
@@ -201,16 +208,59 @@ async function processNext() {
   }
 }
 
-async function replaceImage(card, blob) {
+async function replaceImage(card, blob, key) {
   await commit(['cards', 'images'], (store) => {
     store('cards').put(card, card.id)
-    store('images').put(blob, card.id)
+    store('images').put(blob, key)
   })
   publish({ cards: data.cards.map((c) => (c.id === card.id ? card : c)) })
 }
 
-export async function adjust(card, canvas) {
+export async function adjust(card, canvas, side = 'front') {
   const { blob, thumb } = await photo(canvas)
-  await replaceImage({ ...card, thumb, fixed: true, pending: true }, blob)
+  const change = { thumb, fixed: true, correctedDegrees: 0, raw: '', qr: [], lines: [] }
+  const next = { ...card, pending: true, pendingSide: side }
+  if (side === 'back') next.back = { ...card.back, ...change }
+  else if (card.front) next.front = { ...card.front, ...change }
+  else Object.assign(next, change)
+  await replaceImage(next, blob, sideKey(card.id, side))
   processNext()
+}
+
+export async function saveBoth(front, back, existing) {
+  const card = existing || {
+    id: uid(),
+    sid: active().id,
+    time: Date.now(),
+    thumb: front.thumb,
+    fields: {},
+    raw: '',
+    qr: [],
+  }
+  if (existing && !data.cards.some((c) => c.id === card.id)) throw new Error('Card removed')
+  const next = {
+    ...card,
+    front: frontOf(card),
+    back: { thumb: back.thumb, raw: '', qr: [] },
+    pending: true,
+    pendingSide: existing ? 'back' : 'front',
+  }
+  await commit(['cards', 'images'], (store) => {
+    store('cards').put(next, card.id)
+    if (!existing) store('images').put(front.blob, card.id)
+    store('images').put(back.blob, sideKey(card.id, 'back'))
+  })
+  publish({
+    cards: existing ? data.cards.map((c) => (c.id === card.id ? next : c)) : [next, ...data.cards],
+  })
+  processNext()
+}
+
+export async function removeBack(card) {
+  const next = withSides(card, card.front, undefined, data.settings.region)
+  await commit(['cards', 'images'], (store) => {
+    store('cards').put(next, card.id)
+    store('images').delete(sideKey(card.id, 'back'))
+  })
+  publish({ cards: data.cards.map((c) => (c.id === card.id ? next : c)) })
 }

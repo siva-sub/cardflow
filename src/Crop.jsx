@@ -19,7 +19,7 @@ function valid(points) {
   })
 }
 
-export function Crop({ card, url, cancel, close }) {
+export function Crop({ card, side, url, cancel, close }) {
   const img = useRef()
   const [points, setPoints] = useState(full),
     [turns, setTurns] = useState(0)
@@ -45,7 +45,7 @@ export function Crop({ card, url, cancel, close }) {
       c.translate(canvas.width / 2, canvas.height / 2)
       c.rotate((turns * Math.PI) / 2)
       c.drawImage(flat, -flat.width / 2, -flat.height / 2)
-      await adjust(card, canvas)
+      await adjust(card, canvas, side)
       close()
     } catch {
       setError(true)
@@ -55,8 +55,8 @@ export function Crop({ card, url, cancel, close }) {
   return (
     <>
       <p>
-        Drag the four dots onto the card corners. The corrected image replaces this crop. Text and QR
-        codes will be read again; saved field edits are kept.
+        Drag the four dots onto the card corners. The corrected image replaces this crop. Text and
+        QR codes will be read again; saved field edits are kept.
       </p>
       <div class="crop-area">
         <div

@@ -1,5 +1,5 @@
 import { warpPerspective } from '@quannqit/doc-scanner'
-import { locate, densePage, gridQuads } from './regions.js'
+import { locate, densePage, gridQuads, preferCode } from './regions.js'
 
 function canvas(w, h) {
   const c = document.createElement('canvas')
@@ -56,8 +56,12 @@ export async function fromFile(file, layout) {
   bitmap.close()
   const image = pixels(c)
   let regions = locate(image, layout)
-  if (!regions.length && densePage(image, gridQuads(image, { rows: 1, cols: 1 })[0])) {
-    regions = await contactCodes(c)
+  if (
+    !layout &&
+    (Math.abs(1 - c.width / c.height) < 0.15 || !regions.length) &&
+    densePage(image, gridQuads(image, { rows: 1, cols: 1 })[0])
+  ) {
+    regions = preferCode(image, regions, await contactCodes(c))
     if (!regions.length) return []
   }
   // If no border is visible, assume an already cropped card.
@@ -161,7 +165,7 @@ export class CaptureGate {
   }
 }
 
-export function monitor(video, capture, update, layout) {
+export function monitor(video, capture, update, layout, single = false) {
   const small = canvas(480, 360)
   let detector = new Worker('./detector.js', { type: 'module' })
   let timer,
@@ -170,6 +174,7 @@ export function monitor(video, capture, update, layout) {
     stopped = false,
     tracks = []
   function snap(items = latest) {
+    if (single && items.length > 1) return
     if (!video.videoWidth || !video.clientWidth) return
     const big = frame(video, 2800)
     if (!items.length) {
@@ -193,7 +198,7 @@ export function monitor(video, capture, update, layout) {
       return
     }
     const image = pixels(frame(video, 550, small))
-    if (detector) detector.postMessage({ image, layout }, [image.data.buffer])
+    if (detector) detector.postMessage({ image, layout, single }, [image.data.buffer])
     else process(locate(image, layout, true))
   }
   detector.onmessage = (e) => process(e.data)
@@ -223,7 +228,7 @@ export function monitor(video, capture, update, layout) {
       if (match) free.delete(prev)
       const gate = match ? prev.gate : new CaptureGate()
       const sample = { gate, corners, signature, x, y, time: now }
-      sample.status = enabled ? gate.step(sample, now) : 'manual'
+      sample.status = enabled && (!single || quads.length === 1) ? gate.step(sample, now) : 'manual'
       latest.push(sample)
     }
     tracks = latest.concat([...free].filter((t) => now - t.time < 600))
@@ -238,7 +243,9 @@ export function monitor(video, capture, update, layout) {
     update(
       status,
       latest.map((t) =>
-        t.corners.map((p) => `${(100 * p.x) / image.width},${(100 * p.y) / image.height}`).join(' '),
+        t.corners
+          .map((p) => `${(100 * p.x) / image.width},${(100 * p.y) / image.height}`)
+          .join(' '),
       ),
     )
     if (ready.length) snap(ready)

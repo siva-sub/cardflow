@@ -63,3 +63,16 @@ npm run test:browser
 ```
 
 The training script uses the supplied train/valid split, fixed-seed SGD and rounded weights; it rewrites `models/card-fields.json`. The source model and v1 Indra assets are already included. See `public/credits.txt` for attributions.
+
+## Optional region-detector comparison
+
+The shipped app uses OCR line detection and a small field classifier, not a YOLO model. To try a separately trained detector, run `python3 tests/prepare-yolo.py` after preparing the Kaggle data above. It converts COCO rectangles to normalized center/width/height labels. Confirmed 4,157 training boxes across 720 images and 90 validation boxes across 16 images. Only company, position, name, address, email, phone and website have supervision. Logos and QR codes are not annotated. The app decodes QR codes separately.
+
+For a local experiment with the Ultralytics CLI installed separately and suitable weights available, run from the project root:
+
+```sh
+yolo detect train data=.cache/yolo-fields/fields.yaml model=yolo11n.pt imgsz=640 batch=4 epochs=40 seed=9 project=.cache/experiments name=fields11
+yolo detect train data=.cache/yolo-fields/fields.yaml model=yolo26n.pt imgsz=640 batch=4 epochs=40 seed=9 project=.cache/experiments name=fields26
+```
+
+Check licensing before distributing a trained model. Keep training logs, samples and weights private. Compare name recall and exact extracted contacts, not just box accuracy. Benchmark the exported model on the intended phone, including OCR, memory and download size. No YOLO weights were trained or added to this release.

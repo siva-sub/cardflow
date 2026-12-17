@@ -11,6 +11,7 @@ import {
   LoaderCircle,
   Check,
   CameraOff,
+  FlipHorizontal2,
 } from 'lucide-preact'
 import { GridLines, LayoutButton, LayoutGuide, LayoutPicker } from './LayoutPicker.jsx'
 import { ScannerArt } from './Artwork.jsx'
@@ -25,7 +26,7 @@ const hints = {
   manual: 'Tap the shutter to capture',
 }
 
-export function CameraView({ settings, paused, report, count }) {
+export function CameraView({ settings, paused, report, count, pairing, startPair }) {
   const video = useRef(),
     fileInput = useRef(),
     tracker = useRef(),
@@ -123,6 +124,12 @@ export function CameraView({ settings, paused, report, count }) {
     }
   }, [])
   useEffect(() => {
+    if (pairing) {
+      stop()
+      expand(false)
+    }
+  }, [pairing])
+  useEffect(() => {
     if (!active) return
     let wake,
       disposed = false
@@ -207,7 +214,9 @@ export function CameraView({ settings, paused, report, count }) {
       }}
     >
       <video muted playsInline autoPlay ref={video} />
-      {choosing && <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />}
+      {choosing && (
+        <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />
+      )}
       {active && layout && <GridLines layout={layout} />}
       <input
         ref={fileInput}
@@ -317,7 +326,11 @@ export function CameraView({ settings, paused, report, count }) {
             >
               <Upload />
             </button>
-            <button class="shutter" aria-label="Capture now" onClick={() => tracker.current?.snap()} />
+            <button
+              class="shutter"
+              aria-label="Capture now"
+              onClick={() => tracker.current?.snap()}
+            />
             <button
               class="cam-icon"
               aria-label="Stop camera"
@@ -342,7 +355,10 @@ export function CameraView({ settings, paused, report, count }) {
               Upload<span> images</span>
             </button>
           </div>
-          <div class="drop-hint">or drag and drop images here</div>
+          <button class="pair-start" onClick={startPair}>
+            <FlipHorizontal2 size={17} />
+            Front &amp; back
+          </button>
         </div>
       )}
     </section>

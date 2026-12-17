@@ -53,7 +53,9 @@ function plausible(q, w, h) {
   const { width, height } = quadSize(q)
   const aspect = Math.max(width, height) / Math.min(width, height)
   return (
-    aspect >= 1.2 && aspect < 2.35 && q.every((p) => p.x > 1 && p.y > 1 && p.x < w - 1 && p.y < h - 1)
+    aspect >= 1.2 &&
+    aspect < 2.35 &&
+    q.every((p) => p.x > 1 && p.y > 1 && p.x < w - 1 && p.y < h - 1)
   )
 }
 
@@ -63,13 +65,16 @@ function paperQuads({ width: w, height: h, data }) {
   const size = w * h,
     flat = new Uint8Array(size),
     luma = new Uint8Array(size)
-  for (let i = 0; i < size; i++) luma[i] = (data[i * 4] + 2 * data[i * 4 + 1] + data[i * 4 + 2]) >> 2
+  for (let i = 0; i < size; i++)
+    luma[i] = (data[i * 4] + 2 * data[i * 4 + 1] + data[i * 4 + 2]) >> 2
   const stack = new Int32Array(size),
     result = []
   for (const threshold of [7, 17]) {
     for (let i = w + 1; i < size - w - 1; i++) {
       flat[i] =
-        Math.abs(luma[i - 1] - luma[i + 1]) + Math.abs(luma[i - w] - luma[i + w]) < threshold ? 1 : 0
+        Math.abs(luma[i - 1] - luma[i + 1]) + Math.abs(luma[i - w] - luma[i + w]) < threshold
+          ? 1
+          : 0
     }
     let n = 0
     function visit(i) {
@@ -101,7 +106,8 @@ function paperQuads({ width: w, height: h, data }) {
         right[y] = Math.max(right[y], x)
       }
       const points = []
-      for (let y = 0; y < h; y++) if (right[y] >= 0) points.push({ x: left[y], y }, { x: right[y], y })
+      for (let y = 0; y < h; y++)
+        if (right[y] >= 0) points.push({ x: left[y], y }, { x: right[y], y })
       const hull = enclosingQuad(convexHull(points))
       if (!hull) continue
       const q = orderQuad(hull),
@@ -117,6 +123,20 @@ function paperQuads({ width: w, height: h, data }) {
     }
   }
   return result
+}
+
+// A large standalone QR can produce false rectangles within its own modules.
+// Replace them only when a dominant code overlaps all the smaller candidates.
+export function preferCode(image, papers, codes) {
+  if (!papers.length) return codes
+  if (codes.length !== 1 || Math.abs(polygonArea(codes[0])) < image.width * image.height * 0.28)
+    return papers
+  const code = codes[0]
+  return papers.every(
+    (q) => Math.abs(polygonArea(q)) < Math.abs(polygonArea(code)) && overlaps(q, code),
+  )
+    ? codes
+    : papers
 }
 
 // Long, evenly filled text rows are characteristic of a sheet, not a name card.

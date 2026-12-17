@@ -1,4 +1,4 @@
-import { locate, overlaps } from './regions.js'
+import { locate, overlaps, preferCode } from './regions.js'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 
 prepareZXingModule({
@@ -6,7 +6,7 @@ prepareZXingModule({
 })
 
 // A standalone contact QR has no rectangular paper border, and can resemble a dense page.
-// Only look for codes if no paper cards were found. Never split a QR off its card.
+// Also check for spurious rectangles inside a large code during paired capture.
 async function contactQuads(image) {
   const codes = await readBarcodes(image, {
     formats: ['QRCode'],
@@ -30,11 +30,11 @@ async function contactQuads(image) {
 }
 
 // One small transferred frame in flight; recognition has its own worker.
-self.onmessage = async ({ data: { image, layout, codesOnly } }) => {
+self.onmessage = async ({ data: { image, layout, codesOnly, single } }) => {
   let quads = codesOnly ? [] : locate(image, layout, true)
-  if (!quads.length && !layout) {
+  if ((!quads.length || single) && !layout) {
     try {
-      quads = await contactQuads(image)
+      quads = preferCode(image, quads, await contactQuads(image))
     } catch {
       /* Paper detection still works without QR support. */
     }

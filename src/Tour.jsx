@@ -10,11 +10,11 @@ const steps = [
   [
     'Swap as soon as you see Saved',
     'Pause briefly until each card has its own green outline. The camera snaps automatically. Bring in the next cards while the previous ones are being read.',
-    'Use the shutter if the edges blend into the background. Keep QR codes in view.',
+    'Two-sided card? Choose Front & back before starting the camera, or tap + Add back when reviewing a scan.',
   ],
   [
     'Review and export',
-    'Tap a scan to check the contact, image and QR data. Correct any misread text. Use New session to start another batch without losing this one.',
+    'Tap a scan to check the contact. If a line went into the wrong field, use Pick text to put it where it belongs. Save, then export.',
     'Latin, Chinese and Korean text are checked automatically. Choose a preferred script in Settings.',
   ],
 ]

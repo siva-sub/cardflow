@@ -1,4 +1,5 @@
 import { csvRows, labels, qrKind, vCards } from './contacts.js'
+import { sideKey } from './sides.js'
 
 export function fileStem(value) {
   return (
@@ -63,6 +64,7 @@ export function scanLog(list, sessions) {
       'QR type',
       'QR data',
       'Original OCR text',
+      'Back OCR text',
       'Error',
     ],
     ...scans.map(({ m, group }) => [
@@ -72,7 +74,8 @@ export function scanLog(list, sessions) {
       ...Object.keys(labels).map((k) => m.fields[k]),
       m.qr.map(qrKind).join('\n'),
       m.qr.join('\n'),
-      m.raw || '',
+      (m.front || m).raw || '',
+      m.back?.raw || '',
       m.error || '',
     ]),
   ])
@@ -92,6 +95,12 @@ export async function archive(list, sessions, imageFor) {
   for (const [i, { members, ...contact }] of list.entries()) {
     const sources = []
     for (const { id, thumb, ...card } of members) {
+      if (card.back) {
+        const { thumb: frontThumb, ...front } = card.front
+        const { thumb: backThumb, ...back } = card.back
+        card.front = front
+        card.back = { ...back, image: await readURL(await imageFor(sideKey(id, 'back'))) }
+      }
       sources.push({ id, ...card, image: await readURL(await imageFor(id)) })
     }
     parts.push(new Blob([i ? ',' : '', JSON.stringify({ ...contact, sources })]))

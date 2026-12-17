@@ -953,6 +953,12 @@ input[type='checkbox'] {
 .fields {
   gap: 12px;
 }
+.printed-name {
+  min-height: 40px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .source {
   min-width: 0;
 }
@@ -1766,7 +1772,7 @@ pre {
 .adjust {
   margin: 9px 0;
 }
-.adjust small {
+.adjust small, .source .correction {
   color: var(--muted);
   font-size: 12px;
 }

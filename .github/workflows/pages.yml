@@ -30,6 +30,7 @@ jobs:
           npx playwright install chromium --only-shell
           node tests/deployment.js
           node tests/outputs.js
+          node tests/sides.js
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: dist

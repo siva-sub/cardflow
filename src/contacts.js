@@ -1,5 +1,6 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { features, predict, role, organization, address } from './features.js'
+import { printedName, storedName } from './printedName.js'
 import weights from '../models/card-fields.json' with { type: 'json' }
 
 export const labels = {
@@ -34,7 +35,8 @@ export function phone(raw, region) {
 function website(raw) {
   try {
     const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
-    if (!url.username && !url.password && url.hostname.includes('.')) return url.href.replace(/\/$/, '')
+    if (!url.username && !url.password && url.hostname.includes('.'))
+      return url.href.replace(/\/$/, '')
   } catch {
     /* Preserve unrecognized values for correction. */
   }
@@ -98,7 +100,8 @@ function decodeUri(value) {
   }
 }
 
-const unescape = (value) => value.replace(/\\([nN,;:\\])/g, (_, ch) => (/[nN]/.test(ch) ? '\n' : ch))
+const unescape = (value) =>
+  value.replace(/\\([nN,;:\\])/g, (_, ch) => (/[nN]/.test(ch) ? '\n' : ch))
 const fieldFor = { TITLE: 'title', NOTE: 'notes', TEL: 'phone', EMAIL: 'email', URL: 'website' }
 const decoder = new TextDecoder()
 function decodeCode(raw) {
@@ -187,6 +190,10 @@ export function scriptNames(text) {
 
 // Printed line geometry and email/domain hints help distinguish names from brands.
 export function extract(lines, qr = [], region) {
+  const printed = printedName(lines)
+  // ID numbers and dates are not phone numbers. Do not infer business fields
+  // from identity labels, demographic details or machine-readable ID codes.
+  if (printed.identity) return normalize({ name: printed.name })
   const f = {},
     candidates = [],
     codes = qr.map(parseCode)
@@ -194,6 +201,7 @@ export function extract(lines, qr = [], region) {
     ? features(lines).map((v) => predict(v, weights))
     : []
   for (const [i, { text, h = 1 }] of lines.entries()) {
+    if (i === printed.label || i === printed.index) continue
     const [other, org, title, name, addr, , tel] = predictions[i] || Array(8).fill(0)
     const value = clean(text)
       .replace(/\s*@\s*/g, '@')
@@ -231,7 +239,10 @@ export function extract(lines, qr = [], region) {
       f.address = [f.address, value].filter(Boolean).join(', ')
       continue
     }
-    if ((role.test(value) && (!organization.test(value) || /co-founder/i.test(value))) || title > 0.6) {
+    if (
+      (role.test(value) && (!organization.test(value) || /co-founder/i.test(value))) ||
+      title > 0.6
+    ) {
       f.title ||= value
       continue
     }
@@ -262,7 +273,8 @@ export function extract(lines, qr = [], region) {
       (/\d/.test(c.value) || words.length > 6 ? 4 : 0)
   }
   const best = candidates.sort((a, b) => b.score - a.score)[0]
-  if (best?.score > 0) f.name = best.value
+  if (printed.name) f.name = printed.name
+  else if (best?.score > 0) f.name = best.value
   const other = candidates.filter((c) => c.value !== f.name)
   f.company ||= (
     other.find((c) => c.company) ||
@@ -274,6 +286,16 @@ export function extract(lines, qr = [], region) {
     else if (values.length) f[k] = values[0]
   }
   return normalize(f, region)
+}
+
+// Correct only legacy, unedited suggestions with an unambiguous labelled ID.
+// Keep this a derived view: never rewrite existing cards or their original OCR on load.
+export function refreshIdentity(card) {
+  if (!card.raw || card.pending || card.fieldVersion) return card
+  const { identity, name } = storedName(card.raw)
+  if (!identity) return card
+  // Leave previously saved edits intact, even if the user cleared a field.
+  return { ...card, identity, fields: card.edited || !name ? card.fields : normalize({ name }) }
 }
 
 // No destructive merging. Every group can be recomputed from its editable sources.
@@ -294,7 +316,7 @@ export function groups(cards, region) {
       for (const tel of split(f.phone)) if (tel.length >= 7) keys.push(`phone:${name}:${tel}`)
     }
     // QR-only cards often encode a profile URL rather than a contact record.
-    if (!keys.some(Boolean) && card.qr?.length && !f.email && !f.phone) {
+    if (!card.identity && !keys.some(Boolean) && card.qr?.length && !f.email && !f.phone) {
       keys.push(`qr:${name}:${JSON.stringify([...card.qr].sort())}`)
     }
     const matches = [...new Set(keys.map((k) => index.get(k)).filter(Boolean))]
@@ -318,7 +340,8 @@ export function groups(cards, region) {
       else if (['phone', 'email', 'website'].includes(k)) fields[k] = unique(values.flatMap(split))
       else fields[k] = values[0] || ''
     }
-    return { members, fields, qr: [...new Set(members.flatMap((c) => c.qr))] }
+    // Keep ID QR payloads in the source only, never in VCF notes or CRM exports.
+    return { members, fields, qr: [...new Set(members.flatMap((c) => (c.identity ? [] : c.qr)))] }
   })
 }
 
@@ -390,7 +413,9 @@ export function csvRows(rows) {
   return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
 }
 export function csv(list, sessions) {
-  const rows = [[...Object.values(labels), 'QR data', 'Sessions', 'Scanned at (UTC)', 'Source count']]
+  const rows = [
+    [...Object.values(labels), 'QR data', 'Sessions', 'Scanned at (UTC)', 'Source count'],
+  ]
   for (const { fields, members, qr } of list) {
     rows.push([
       ...Object.keys(labels).map((k) => fields[k]),

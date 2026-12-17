@@ -20,6 +20,18 @@ Open the hosted URL directly in a current browser, not an embedded chat preview.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
 
+## Two-sided cards
+
+Choose **Front & back** on the idle scanner, then **Scan front** or **Upload front**. Show one card at a time. With auto capture on, wait for the front preview and flip the card. For a plain back without a detectable border, tap the shutter or upload the back. Check both previews, then **Save both sides**. Nothing is added to the session until you confirm. To pair an existing scan, open it and choose **+ Add back**.
+
+One pair counts as one card. Switch between **Front** and **Back** to see each photo, QR codes and OCR text, adjust a crop or repeat recognition for that side. The contact combines phone numbers, email addresses and links. Your manual field changes take priority, then contact QR details, then the front for single-value fields. **Remove back** drops the reverse image and its suggestions, but keeps your edited contact fields. Deleting the card removes both images.
+
+## Fix a field without retyping
+
+If the right words appear in the OCR but the wrong field, open **Pick text**. Tap a highlighted line or select it in the list. Choose the field to replace, tap **Use text**, check the result and **Save**. Older scans may have only a text list. Recognition confidence measures the model’s reading of a line, not whether it belongs in that field.
+
+When an identity card is recognized, Cardflow looks for a printed name label instead of guessing from large text. It does not verify identity. Always review the result. The stored photo, scan log and archive may still contain sensitive information, even when it is not in the contact fields. Delete sensitive scans when no longer needed.
+
 ## Languages
 
 **Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Reread with current settings** there after changing a setting; saved edits are kept. Script recognition does not translate names or set a phone country.
@@ -49,6 +61,8 @@ Use the pencil to name a batch and **New session** to start the next one. Sessio
 | JSON | Integration or archival copy | Grouped fields, individual sources, raw text, QR data, session metadata and JPEG data URLs. No in-app restore function. Export large collections in batches. |
 
 Export one scan from Review, the current batch, a past session, a matching group, or the contact search results. Clicking the review image downloads the JPEG. Exports contain personal information; handle them accordingly. Data is local to the browser profile, not end-to-end encrypted or synced. Clearing site data, uninstalling or browser eviction may remove it. Export important contacts regularly.
+
+For new scans the JSON source includes `lines` with `text`, OCR `confidence` and a rectangle (`x`, `y`, `w`, `h`) in pixels from the top left of the corrected image. A pair keeps its front JPEG in `image`, back JPEG in `back.image`, and side-specific lines and codes in `front` and `back`. A scan log row has separate columns for front and back OCR.
 
 ## Development
 

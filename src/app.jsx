@@ -1,0 +1,534 @@
+import { render } from 'preact'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import {
+  ScanLine,
+  History,
+  UsersRound,
+  Download,
+  Settings as Cog,
+  ArrowLeft,
+  Layers,
+  ChevronRight,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Lightbulb,
+  LoaderCircle,
+  Search,
+  QrCode,
+  FileDown,
+  CopyCheck,
+  TriangleAlert,
+  Trash2,
+  Image as Picture,
+} from 'lucide-preact'
+import { CameraView } from './Camera.jsx'
+import { Dialog, Export, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
+import { EmptyArt } from './Artwork.jsx'
+import { groups } from './contacts.js'
+import * as store from './store.js'
+import './app.css'
+
+const tabs = [
+  ['Scanner', ScanLine],
+  ['Sessions', History],
+  ['Contacts', UsersRound],
+]
+const titleOf = (fields) =>
+  fields.name || fields.company || fields.email || fields.phone || fields.website || 'Untitled card'
+const subtitle = (f) =>
+  [f.title, f.name && f.company].filter(Boolean).join(' · ') ||
+  f.email ||
+  f.phone ||
+  f.website ||
+  'Review details'
+const when = (time) => new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
+const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
+
+function CardRow({ card, open, duplicate }) {
+  const needsReview = card.error || (!card.fields.email && !card.fields.phone && !card.qr.length)
+  return (
+    <button class="row card-row" disabled={card.pending} onClick={() => open({ card })}>
+      <img alt="" src={card.thumb} />
+      <div>
+        <strong>{card.pending ? 'Reading card…' : titleOf(card.fields)}</strong>
+        <span>
+          {card.pending ? 'Processing on device' : needsReview ? 'Check details' : subtitle(card.fields)}
+        </span>
+      </div>
+      {card.pending ? (
+        <LoaderCircle class="spin" />
+      ) : (
+        <>
+          {duplicate && <small class="tag">Match</small>}
+          {!!card.qr.length && <QrCode class="qr" aria-label="QR data" size={17} />}
+          {needsReview && <TriangleAlert class="warning" size={17} />}
+          <ChevronRight size={17} />
+        </>
+      )}
+    </button>
+  )
+}
+
+function ExportButton({ cards, open, text = 'Export' }) {
+  const pending = cards.filter((c) => c.pending).length
+  return (
+    <button
+      class="btn primary"
+      disabled={!cards.length || !!pending}
+      onClick={() => open({ export: cards })}
+    >
+      {pending ? (
+        <>
+          <LoaderCircle class="spin" />
+          Reading {pending}…
+        </>
+      ) : (
+        <>
+          <FileDown />
+          {text}
+        </>
+      )}
+    </button>
+  )
+}
+
+function CurrentSession({ current, cards, open, matches, report }) {
+  const [busy, setBusy] = useState(false)
+  async function sample() {
+    setBusy(true)
+    try {
+      const res = await fetch('./sample.png')
+      if (!res.ok) throw new Error()
+      await store.importFiles([await res.blob()])
+    } catch {
+      report('Could not open the sample. Try again when online.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <aside class="panel current">
+      <div class="panel-title">
+        <Layers class="blue" size={21} />
+        <h2>Current session</h2>
+        <span class="badge">{cards.length}</span>
+        <button
+          class="icon end"
+          title="Rename session"
+          aria-label="Rename session"
+          onClick={() => open({ rename: current })}
+        >
+          <Pencil size={17} />
+        </button>
+      </div>
+      {(cards.length > 0 || current.custom) && (
+        <button class="caption" onClick={() => open({ rename: current })}>
+          {current.name}
+        </button>
+      )}
+      {cards.length ? (
+        <div class="session-list">
+          {cards.map((c) => (
+            <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <EmptyArt />
+          <h3>No cards yet</h3>
+          <p>
+            Scanned cards will appear here
+            <br />
+            for review and export.
+          </p>
+          <button class="link sample" disabled={busy} onClick={sample}>
+            <Picture size={17} /> Try a sample card
+          </button>
+        </div>
+      )}
+      <div class="panel-actions">
+        <button class="btn" onClick={() => open({ create: true })}>
+          <Plus />
+          New session
+        </button>
+        <ExportButton cards={cards} open={open} />
+      </div>
+    </aside>
+  )
+}
+
+function Library({ cards, sessions, contacts, scope, open, navigate, matches }) {
+  const [search, setSearch] = useState('')
+  const [id, select] = useState(null)
+  const selected = sessions.find((s) => s.id === id)
+  const isContacts = scope === 'Contacts'
+  const batch = selected ? cards.filter((c) => c.sid === id) : cards
+  const q = search.toLowerCase().trim()
+  const hits = contacts.filter((g) =>
+    [...Object.values(g.fields), ...g.qr].join(' ').toLowerCase().includes(q),
+  )
+  const exporting = isContacts ? hits.flatMap((g) => g.members) : batch
+  const find = (c) => sessions.find((s) => s.id === c.sid)?.name
+  const resume = async () => {
+    if (selected.end) await store.newSession(null, selected)
+    navigate('Scanner')
+  }
+  return (
+    <>
+      {selected && (
+        <button class="link back" onClick={() => select(null)}>
+          <ArrowLeft size={16} />
+          All sessions
+        </button>
+      )}
+      <div class="heading">
+        <div>
+          <h1>{selected?.name || scope}</h1>
+          <p>
+            {selected
+              ? when(selected.time) + ' · ' + plural(batch.length)
+              : isContacts
+                ? 'Matching cards are grouped across all your sessions.'
+                : 'Revisit a batch, resume scanning or export its contacts.'}
+          </p>
+        </div>
+        <div class="inline">
+          {selected && (
+            <button class="btn" onClick={resume}>
+              <ScanLine />
+              {selected.end ? 'Resume' : 'Scanner'}
+            </button>
+          )}
+          {isContacts || selected ? (
+            <ExportButton open={open} cards={exporting} text="Export" />
+          ) : (
+            <button class="btn primary" onClick={() => open({ create: true })}>
+              <Plus />
+              New session
+            </button>
+          )}
+        </div>
+      </div>
+      <section class="panel library">
+        {isContacts ? (
+          <>
+            <div class="filter">
+              <Search size={19} />
+              <input
+                type="search"
+                aria-label="Search contacts"
+                placeholder="Search contacts, companies or numbers"
+                value={search}
+                onInput={(e) => setSearch(e.target.value)}
+              />
+              <span class="badge">{hits.length}</span>
+            </div>
+            {hits.map((g) => (
+              <button
+                key={g.members[0].id}
+                class="row"
+                onClick={() => open(g.members.length > 1 ? { group: g } : { card: g.members[0] })}
+              >
+                <div class="avatar">{titleOf(g.fields).slice(0, 1).toUpperCase()}</div>
+                <div>
+                  <strong>{titleOf(g.fields)}</strong>
+                  <span>{subtitle(g.fields)}</span>
+                </div>
+                {g.members.length > 1 && (
+                  <small class="tag">
+                    <CopyCheck size={14} />
+                    {g.members.length} scans
+                  </small>
+                )}
+                <span class="secondary">{find(g.members[0])}</span>
+                <ChevronRight />
+              </button>
+            ))}
+            {!hits.length && (
+              <div class="empty">
+                <EmptyArt />
+                <h3>{q ? 'No matching contacts' : 'No contacts yet'}</h3>
+                <button class="link" onClick={() => (q ? setSearch('') : navigate('Scanner'))}>
+                  {q ? 'Clear search' : 'Go to scanner'}
+                </button>
+              </div>
+            )}
+          </>
+        ) : selected ? (
+          <>
+            <div class="filter">
+              <h2 class="push">Scans</h2>
+              <button
+                class="icon"
+                aria-label="Rename session"
+                onClick={() => open({ rename: selected })}
+              >
+                <Pencil size={17} />
+              </button>
+              <button
+                class="icon red"
+                aria-label="Delete session"
+                disabled={batch.some((c) => c.pending)}
+                onClick={() => open({ remove: selected, batch, after: () => select(null) })}
+              >
+                <Trash2 size={18} />
+              </button>
+            </div>
+            {batch.length ? (
+              batch.map((c) => <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />)
+            ) : (
+              <div class="empty">
+                <EmptyArt />
+                <h3>No cards in this session</h3>
+              </div>
+            )}
+          </>
+        ) : (
+          sessions.map((s) => (
+            <button key={s.id} class="row" onClick={() => select(s.id)}>
+              <div class="avatar">
+                <Layers />
+              </div>
+              <div>
+                <strong>{s.name}</strong>
+                <span>{when(s.time)}</span>
+              </div>
+              {!s.end && <small class="tag">Active</small>}
+              <small>{plural(cards.filter((c) => c.sid === s.id).length)}</small>
+              <ChevronRight />
+            </button>
+          ))
+        )}
+      </section>
+    </>
+  )
+}
+
+function App() {
+  const [data, update] = useState(store.snapshot()),
+    [tab, setTab] = useState('Scanner')
+  const [modal, open] = useState(null),
+    [toast, setToast] = useState('')
+  const [prompt, setPrompt] = useState(null),
+    [installed, setInstalled] = useState(standalone())
+  const [offline, setOffline] = useState('Preparing offline mode'),
+    [blocked, setBlocked] = useState(false)
+  const timer = useRef()
+  function report(text) {
+    clearTimeout(timer.current)
+    setToast(text)
+    timer.current = setTimeout(() => setToast(''), 3600)
+  }
+  function close() {
+    open(null)
+  }
+  function navigate(t) {
+    close()
+    setTab(t)
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault()
+      setPrompt(e)
+    })
+    window.addEventListener('appinstalled', () => {
+      setInstalled(true)
+      setPrompt(null)
+      report('App installed')
+    })
+    store.init(update, report).catch((e) => {
+      console.error(e)
+      setBlocked(true)
+    })
+    if (DEV || !('serviceWorker' in navigator)) {
+      setOffline('Online mode')
+      return
+    }
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then(async (reg) => {
+        reg.installing?.addEventListener('statechange', (e) => {
+          if (e.target.state === 'redundant' && !reg.active) setOffline('Cache unavailable')
+        })
+        await navigator.serviceWorker.ready
+        setOffline('Offline ready')
+      })
+      .catch(() => setOffline('Online mode'))
+  }, [])
+  async function install() {
+    if (prompt) {
+      await prompt.prompt()
+      setPrompt(null)
+    } else open({ install: true })
+  }
+  const { cards, sessions, settings } = data
+  const current = sessions.find((s) => !s.end)
+  const batch = cards.filter((c) => c.sid === current?.id)
+  const contacts = useMemo(
+    () =>
+      groups(
+        cards.filter((c) => !c.pending),
+        settings.region,
+      ),
+    [cards, settings.region],
+  )
+  const matches = new Set(
+    contacts.filter((g) => g.members.length > 1).flatMap((g) => g.members.map((c) => c.id)),
+  )
+  const showExport = (list) => open({ export: list })
+  return (
+    <>
+      <header>
+        <div class="container top">
+          <button class="brand" onClick={() => navigate('Scanner')}>
+            <img src="./mark.svg" alt="" />
+            Cardflow
+          </button>
+          <nav>
+            {tabs.map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-current={name === tab ? 'page' : undefined}
+                onClick={() => navigate(name)}
+              >
+                <Icon />
+                {name}
+              </button>
+            ))}
+          </nav>
+          <div class="tools">
+            {!installed && (
+              <button class="btn install" onClick={install}>
+                <Download />
+                Install app
+              </button>
+            )}
+            <button class="icon" aria-label="Settings" onClick={() => open({ settings: true })}>
+              <Cog size={21} />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main class="container">
+        {blocked ? (
+          <div class="notice">
+            <TriangleAlert />
+            Enable browser storage and reload to save scans on this device.
+          </div>
+        ) : !current ? (
+          <div class="empty">
+            <LoaderCircle class="spin" />
+          </div>
+        ) : tab === 'Scanner' ? (
+          <>
+            <div class="heading">
+              <div>
+                <h1>Card scanner</h1>
+                <p>
+                  {settings.auto
+                    ? 'Place one or more cards in view to capture them automatically.'
+                    : 'Position your cards in view, then tap the shutter to capture.'}{' '}
+                  <button class="link tour-link" onClick={() => open({ tips: true })}>
+                    How to scan
+                  </button>
+                </p>
+              </div>
+              <button
+                class={`status ${offline === 'Offline ready' ? 'ready' : ''}`}
+                onClick={() => open({ settings: true })}
+              >
+                <i />
+                {offline}
+              </button>
+            </div>
+            <div class="workspace">
+              <CameraView settings={settings} paused={!!modal} report={report} count={batch.length} />
+              <CurrentSession
+                current={current}
+                cards={batch}
+                open={open}
+                matches={matches}
+                report={report}
+              />
+            </div>
+            <div class="under">
+              <div>
+                <ShieldCheck size={17} />
+                Cards are processed and stored on this device.
+              </div>
+              <button class="link bottom-guide" onClick={() => open({ tips: true })}>
+                <Lightbulb size={17} />
+                How to scan
+              </button>
+            </div>
+          </>
+        ) : (
+          <Library key={tab} {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }} />
+        )}
+      </main>
+      {modal?.settings && <Settings {...{ settings, close, offline }} />}
+      {(modal?.install || modal?.tips) && <Instructions install={modal.install} close={close} />}
+      {(modal?.rename || modal?.create) && (
+        <SessionName
+          session={modal.rename}
+          close={close}
+          done={() => {
+            if (modal.create) navigate('Scanner')
+            else close()
+          }}
+        />
+      )}
+      {modal?.card && <Review {...{ card: modal.card, close, showExport, report }} />}
+      {modal?.export && <Export cards={modal.export} data={data} close={close} />}
+      {modal?.group && (
+        <Dialog title="Matching scans" close={close}>
+          <p>These scans export as one contact. Edit a source to correct a match.</p>
+          <div class="choices">
+            {modal.group.members.map((c) => (
+              <div key={c.id}>
+                <small>{sessions.find((s) => s.id === c.sid)?.name}</small>
+                <CardRow card={c} open={open} />
+              </div>
+            ))}
+          </div>
+          <div class="actions">
+            <ExportButton cards={modal.group.members} open={open} text="Export contact" />
+          </div>
+        </Dialog>
+      )}
+      {modal?.remove && (
+        <Dialog title="Delete session?" close={close}>
+          <p>
+            This will permanently delete “{modal.remove.name}” and its {plural(modal.batch.length)} from
+            this device.
+          </p>
+          <div class="actions">
+            <button class="btn" onClick={close}>
+              Cancel
+            </button>
+            <button
+              class="btn danger"
+              onClick={async () => {
+                await store.remove(modal.batch, modal.remove)
+                modal.after()
+                close()
+              }}
+            >
+              Delete session
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {toast && (
+        <div class="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </>
+  )
+}
+
+render(<App />, document.getElementById('app'))

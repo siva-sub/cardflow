@@ -1,0 +1,244 @@
+// Indra Tiny v1, based on Datalab’s Apache-2.0 det_post and rec_preproc.
+// Card-specific JS implementation: connected components, contrast-aware crops,
+// width-bucketed CTC decoding. No page layout, table or language model.
+import * as ort from './ort.wasm.min.mjs'
+import { upright } from './upright.js'
+import { multilingual } from './scripts.js'
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
+
+const local = (file) => new URL(file, self.location.href).href
+ort.env.wasm.numThreads = 1 // No cross-origin isolation required on Pages.
+ort.env.wasm.wasmPaths = local('./')
+ort.env.logLevel = 'error'
+prepareZXingModule({ overrides: { locateFile: () => local('zxing_reader.wasm') } })
+
+let models
+async function loadModels() {
+  const session = (file) => ort.InferenceSession.create(local(file), { executionProviders: ['wasm'] })
+  const meta = await (await fetch(local('meta.json'))).json()
+  const det = await session('det.onnx')
+  const rec = await session('rec.onnx')
+  const orient = await session('orient.onnx')
+  return { det, rec, orient, chars: JSON.parse(meta.vocab).chars }
+}
+
+function lineBoxes({ data, dims }, scale) {
+  const [, , h, w] = dims
+  const area = h * w,
+    stack = new Int32Array(area),
+    boxes = []
+  let count = 0
+  // Mark visited logits in place; top and bottom distances are separate planes.
+  function visit(index) {
+    if (data[index] > 0) {
+      stack[count++] = index
+      data[index] = 0
+    }
+  }
+  for (let i = 0; i < area; i++) {
+    if (data[i] <= 0) continue
+    visit(i)
+    let left = w,
+      right = 0,
+      top = 0,
+      bottom = 0,
+      n = 0
+    while (count) {
+      const at = stack[--count],
+        x = at % w,
+        y = Math.floor(at / w) * 2 + 1
+      left = Math.min(left, x)
+      right = Math.max(right, x + 1)
+      top += y - data[area + at]
+      bottom += y + data[2 * area + at]
+      n++
+      if (x) visit(at - 1)
+      if (x < w - 1) visit(at + 1)
+      if (at >= w) visit(at - w)
+      if (at + w < area) visit(at + w)
+    }
+    const height = (bottom - top) / n
+    if (n < 4 || height < 4 || (right - left) * 2 < height * 0.6) continue
+    boxes.push({
+      x: (left * 2 - 0.15 * height) / scale,
+      y: top / n / scale,
+      w: ((right - left) * 2 + 0.3 * height) / scale,
+      h: height / scale,
+    })
+  }
+  return boxes.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 60)
+}
+
+function ink(ctx, w, h, normalize = false) {
+  const pixels = ctx.getImageData(0, 0, w, h).data
+  const values = new Float32Array(w * h),
+    histogram = new Uint32Array(256)
+  for (let i = 0; i < values.length; i++) {
+    const j = 4 * i
+    const gray = (77 * pixels[j] + 150 * pixels[j + 1] + 29 * pixels[j + 2]) >> 8
+    values[i] = gray
+    if (!normalize || (i >= values.length / 3 && i < (2 * values.length) / 3)) histogram[gray]++
+  }
+  const percentile = (p) => {
+    let remain = (values.length * p) / (normalize ? 3 : 1),
+      k = 0
+    while (k < 255 && (remain -= histogram[k]) > 0) k++
+    return k
+  }
+  const lo = percentile(0.02),
+    mid = percentile(0.5),
+    hi = percentile(0.98)
+  const reverse = hi - mid > 2 * (mid - lo) + 8
+  const range = Math.max(55, hi - lo)
+  for (let i = 0; i < values.length; i++) {
+    const v = reverse ? values[i] - lo : hi - values[i]
+    values[i] = Math.min(1, Math.max(0, v / range))
+  }
+  return values
+}
+
+function crop(page, box) {
+  const { x, y, w, h } = box
+  const x0 = Math.floor(x - 0.3 * h),
+    y0 = Math.floor(y - 1.6 * h)
+  const cw = Math.ceil(x + w + 0.3 * h) - x0,
+    ch = Math.ceil(y + 2.6 * h) - y0
+  // Tiny needs 3 bands of context; only the middle 32 pixels are read.
+  const width = Math.max(8, Math.min(2048, Math.round((cw * 96) / ch)))
+  const ctx = new OffscreenCanvas(width, 96).getContext('2d')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, width, 96)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(page, x0, y0, cw, ch, 0, 0, width, 96)
+  return { box, width, ink: ink(ctx, width, 96, true) }
+}
+
+async function recognize(batch, { rec, chars }) {
+  const stride = Math.max(32, Math.ceil(batch.at(-1).width / 8) * 8)
+  const data = new Float32Array(batch.length * stride * 96)
+  batch.forEach(({ width, ink }, i) => {
+    for (let y = 0; y < 96; y++) {
+      data.set(ink.subarray(y * width, (y + 1) * width), (i * 96 + y) * stride)
+    }
+  })
+  const x = new ort.Tensor('float32', data, [batch.length, 1, 96, stride])
+  const widths = new ort.Tensor(
+    'int64',
+    BigInt64Array.from(batch, (row) => BigInt(row.width)),
+    [batch.length],
+  )
+  const { ids, lengths, logits } = await rec.run({ x, widths })
+  return batch.map(({ box }, i) => {
+    let confidence = 0,
+      count = 0
+    let previous = 0,
+      text = ''
+    for (let t = 0; t < Number(lengths.data[i]); t++) {
+      const id = Number(ids.data[i * ids.dims[1] + t])
+      if (id !== 0 && id !== previous) {
+        text += chars[id - 1] ?? ''
+        const n = logits.dims[2],
+          start = (i * logits.dims[1] + t) * n
+        const max = logits.data[start + id]
+        let sum = 0
+        for (let c = 0; c < n; c++) sum += Math.exp(logits.data[start + c] - max)
+        confidence += 1 / sum
+        count++
+      }
+      previous = id
+    }
+    return { ...box, text: text.trim(), confidence: confidence / Math.max(count, 1) }
+  })
+}
+
+async function readText(page, engine, mode) {
+  // A card has much larger text relative to its width than a full page.
+  const scale = 768 / Math.max(page.width, page.height)
+  const w = Math.ceil((page.width * scale) / 32) * 32,
+    h = Math.ceil((page.height * scale) / 32) * 32
+  const ctx = new OffscreenCanvas(w, h).getContext('2d')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, w, h)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(page, 0, 0, page.width * scale, page.height * scale)
+  const x = new ort.Tensor('float32', ink(ctx, w, h), [1, 1, h, w])
+  const output = await engine.det.run({ x })
+  const boxes = lineBoxes(output[engine.det.outputNames[0]], scale)
+  const crops = boxes.map((b) => crop(page, b)).sort((a, b) => a.width - b.width)
+  const lines = []
+  for (let i = 0; i < crops.length; i += 6) {
+    lines.push(...(await recognize(crops.slice(i, i + 6), engine)))
+  }
+  // A missing language resource should not discard readable Latin or QR data.
+  let result = lines
+  try {
+    result = await multilingual(page, lines, mode)
+  } catch (error) {
+    console.warn('Additional script recognition unavailable', error)
+    engine.scriptFailed = true
+  }
+  return result.filter((l) => l.text).sort((a, b) => a.y - b.y || a.x - b.x)
+}
+
+async function recognizePage(page, fixed, mode) {
+  const engine = await (models ??= loadModels())
+  const read = (input) => readText(input, engine, mode)
+  if (fixed) return { lines: await read(page) }
+  const turn = async (input) => {
+    const ctx = new OffscreenCanvas(768, 768).getContext('2d')
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0, 0, 768, 768)
+    const s = 768 / Math.max(input.width, input.height)
+    ctx.drawImage(input, 0, 0, Math.round(input.width * s), Math.round(input.height * s))
+    const x = new ort.Tensor('float32', ink(ctx, 768, 768), [1, 1, 768, 768])
+    return (await engine.orient.run({ x })).p.data
+  }
+  const { page: flat, lines, degrees } = await upright(page, turn, read)
+  if (flat === page) return { lines }
+  const image = await flat.convertToBlob({ type: 'image/jpeg', quality: 0.96 })
+  const s = 190 / Math.max(flat.width, flat.height)
+  const thumb = new OffscreenCanvas(
+    Math.max(1, Math.round(flat.width * s)),
+    Math.max(1, Math.round(flat.height * s)),
+  )
+  thumb.getContext('2d').drawImage(flat, 0, 0, thumb.width, thumb.height)
+  const preview = await thumb.convertToBlob({ type: 'image/jpeg', quality: 0.78 })
+  return { lines, degrees, image, thumb: new FileReaderSync().readAsDataURL(preview) }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    const bitmap = await createImageBitmap(data.blob ?? data)
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+    ctx.drawImage(bitmap, 0, 0)
+    const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+    bitmap.close()
+    const [codes, text] = await Promise.allSettled([
+      readBarcodes(image, {
+        formats: ['QRCode'],
+        tryHarder: true,
+        tryInvert: true,
+        maxNumberOfSymbols: 32,
+      }),
+      recognizePage(
+        ctx.canvas,
+        data.fixed || data instanceof Blob,
+        data instanceof Blob ? 'latin' : data.mode,
+      ),
+    ])
+    const qr = [...new Set(codes.value?.map((c) => c.text).filter(Boolean) ?? [])]
+    const partial = text.status === 'fulfilled' && (await models).scriptFailed
+    const error = [
+      codes.reason && 'QR',
+      text.reason && 'OCR',
+      partial && 'Additional script recognition',
+    ]
+      .filter(Boolean)
+      .join(' and ')
+    if (error) console.error(error, codes.reason, text.reason)
+    self.postMessage({ lines: [], ...text.value, qr, error })
+  } catch (error) {
+    console.error(error)
+    self.postMessage({ lines: [], qr: [], error: 'Image processing' })
+  }
+}

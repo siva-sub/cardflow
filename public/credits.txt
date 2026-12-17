@@ -1,0 +1,26 @@
+Cardflow model and data credits
+
+Indra Tiny v1: Datalab, Apache License 2.0.
+https://huggingface.co/datalab-to/indra-tiny/tree/v1
+https://github.com/datalab-to/indra
+Unmodified detector, orientation classifier, recognizer and vocabulary. Browser pre/postprocessing is adapted for cards.
+
+PaddleOCR, PaddlePaddle Authors, Apache License 2.0.
+Chinese: https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx
+Korean: https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx
+Modifications: large float kernels quantized to signed 8-bit storage per output channel,
+unused constants removed, character lists converted from YAML to JSON with CTC blank and space.
+
+Cardflow field classifier (linear coefficients), training data:
+Business_card_dataset by LAM DUY (thitenguyen), v1, Apache License 2.0.
+https://www.kaggle.com/datasets/thitenguyen/business-card-dataset
+Field targets inferred by aligning Indra OCR lines to source COCO boxes.
+LICA: Layered Image Composition Annotations for Graphic Design Research, Lica World.
+https://huggingface.co/datasets/lica-world/lica-dataset
+Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+Modifications: text components split into lines, assigned new field labels and converted to numerical features.
+No dataset images, scans or third-party contact lists are distributed with this application.
+
+The QR reader uses ZXing-C++ (Apache License 2.0) via zxing-wasm.
+https://github.com/zxing-cpp/zxing-cpp
+See licenses.txt for license texts and additional dependencies.

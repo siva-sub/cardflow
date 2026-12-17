@@ -1,0 +1,11 @@
+{
+  "name": "Cardflow — Business card scanner", "short_name": "Cardflow",
+  "description": "Hands-free scanning and a private contact library.",
+  "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
+  "theme_color": "#ffffff", "background_color": "#f6f8fc",
+  "icons": [
+    { "src": "./icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "./icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "./maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

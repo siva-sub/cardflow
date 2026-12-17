@@ -12,7 +12,9 @@ Research included [CardSnaply](https://github.com/ersamirdhakal/CardSnaply) for 
 - [LICA](https://huggingface.co/datasets/lica-world/lica-dataset), Lica World, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). All 28 business-card layouts in this public mixed-design sample supplied 131 additional manually tagged component lines. They were used for training, not as a test set. Counts include decorative text and both sides of templates. Text boxes were converted into approximate line geometry. No templates or images are bundled in the PWA.
 - [Doctor Business card](https://www.kaggle.com/datasets/swastika3647/doctor-business-card), Swastika3647, CC0. This is a six-page PDF, not a labeled contact table. A separate spot check used ten manually bounded crops from the first page. It was not included in training.
 
-## Held-out line classification
+## Historical line classification on the supplied split
+
+A subsequent audit found three byte-identical images present in both the original training and validation sets. The historical numbers below use the supplied split, not an independent holdout. See the [grouped comparison](FIELD-DETECTION.md) for the current experiment.
 
 | True field | Kaggle only correct | Kaggle + LICA correct | Total lines |
 | --- | ---: | ---: | ---: |
@@ -64,15 +66,6 @@ npm run test:browser
 
 The training script uses the supplied train/valid split, fixed-seed SGD and rounded weights; it rewrites `models/card-fields.json`. The source model and v1 Indra assets are already included. See `public/credits.txt` for attributions.
 
-## Optional region-detector comparison
+## Business-card field detection
 
-The shipped app uses OCR line detection and a small field classifier, not a YOLO model. To try a separately trained detector, run `python3 tests/prepare-yolo.py` after preparing the Kaggle data above. It converts COCO rectangles to normalized center/width/height labels. Confirmed 4,157 training boxes across 720 images and 90 validation boxes across 16 images. Only company, position, name, address, email, phone and website have supervision. Logos and QR codes are not annotated. The app decodes QR codes separately.
-
-For a local experiment with the Ultralytics CLI installed separately and suitable weights available, run from the project root:
-
-```sh
-yolo detect train data=.cache/yolo-fields/fields.yaml model=yolo11n.pt imgsz=640 batch=4 epochs=40 seed=9 project=.cache/experiments name=fields11
-yolo detect train data=.cache/yolo-fields/fields.yaml model=yolo26n.pt imgsz=640 batch=4 epochs=40 seed=9 project=.cache/experiments name=fields26
-```
-
-Check licensing before distributing a trained model. Keep training logs, samples and weights private. Compare name recall and exact extracted contacts, not just box accuracy. Benchmark the exported model on the intended phone, including OCR, memory and download size. No YOLO weights were trained or added to this release.
+[Field detection comparison and reproducible training](FIELD-DETECTION.md) covers the YOLO11n and YOLO26n fits, removal of duplicate cards, browser performance, typed model state and the release decision. The shipped scanner keeps the small classifier, adds YOLO11n only for incomplete business cards, and does not run a detector on every camera frame. This model does not recognize text or decode QR codes.

@@ -1,5 +1,15 @@
 Cardflow model and data credits
 
+Cardflow 1.3.0 · Copyright 2026 Cardflow contributors.
+The application and its modified YOLO field detector are distributed under the GNU Affero General Public License version 3, without warranty. See licenses.txt.
+Source code, model state, training and build instructions: https://github.com/siva-sub/cardflow/tree/v1.3.0
+Third-party libraries, fonts, OCR models and datasets retain their own licenses.
+
+Business-card layout: YOLO11n, Ultralytics, AGPL-3.0.
+https://github.com/ultralytics/ultralytics/tree/v8.4.33
+https://github.com/ultralytics/assets/releases/tag/v8.4.0
+Modified for Cardflow: fine-tuned on seven business-card fields from the Apache-2.0 Business_card_dataset credited below, made into a fixed 384px ONNX model and packed using per-channel 8-bit convolution weights. No training images or contact lists are included.
+
 Indra Tiny v1: Datalab, Apache License 2.0.
 https://huggingface.co/datalab-to/indra-tiny/tree/v1
 https://github.com/datalab-to/indra

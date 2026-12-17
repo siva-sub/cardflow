@@ -32,6 +32,12 @@ If the right words appear in the OCR but the wrong field, open **Pick text**. Ta
 
 When an identity card is recognized, Cardflow looks for a printed name label instead of guessing from large text. It does not verify identity. Always review the result. The stored photo, scan log and archive may still contain sensitive information, even when it is not in the contact fields. Delete sensitive scans when no longer needed.
 
+## Visual field detection
+
+When a business card is incomplete, Cardflow can use a small layout model to help separate the name, company and job title. It runs after capture, offline. To skip this extra work, turn off **Settings → Visual field detection**. To try the new extraction on a saved card, open **Original OCR text → Reread with current settings**. Manual edits stay in place.
+
+The scan archive can include a `regions` array for each side that ran the detector. Each prediction has `field`, `confidence` and a pixel rectangle (`x`, `y`, `w`, `h`) relative to the corrected image. Predictions are suggestions, not verified contact fields.
+
 ## Languages
 
 **Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Reread with current settings** there after changing a setting; saved edits are kept. Script recognition does not translate names or set a phone country.

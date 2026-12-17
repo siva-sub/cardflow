@@ -35,6 +35,7 @@ The screenshots use fictional contacts and a simulated camera feed.
 
 ## Features
 
+- **Read tricky layouts.** If a business card is missing details after the first pass, the scanner checks the printed layout with a small on-device YOLO11n model. It helps distinguish a name from a company or job title. [See the comparison](FIELD-DETECTION.md).
 - **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
 - **Correct a field without retyping.** In Review, tap **Pick text**, choose the right line on the photo, select the field it belongs in and tap **Use text**. Check your changes before saving.
 - **Scan a stack or a whole table.** Tap **Layout** and pick the picture that matches your cards: one, side by side, stacked, or four. For a larger sheet, adjust **Custom grid** and check the preview.
@@ -107,3 +108,7 @@ npm run dev
 Open [localhost:4173](http://127.0.0.1:4173/). For offline support, run `npm run build` and serve `dist/` over HTTPS or localhost. To publish a fork, select **Settings → Pages → GitHub Actions** and run **Publish Cardflow**.
 
 [Setup and troubleshooting](GUIDE.md) · [Models and evaluation](EVALUATION.md) · [Component credits](public/credits.txt) · [Builds and deployments](https://github.com/siva-sub/cardflow/actions/workflows/pages.yml)
+
+## License
+
+Cardflow is available under the [GNU Affero General Public License, version 3](LICENSE). Third-party components retain their original licenses. The [model credits](public/credits.txt) and [training and export instructions](FIELD-DETECTION.md) describe the included weights.

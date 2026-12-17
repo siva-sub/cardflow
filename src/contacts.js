@@ -188,8 +188,14 @@ export function scriptNames(text) {
   return names.join(' + ')
 }
 
+export function lineScores(lines) {
+  return lines.every((l) => l.h && l.w && isFinite(l.x) && isFinite(l.y))
+    ? features(lines).map((v) => predict(v, weights))
+    : []
+}
+
 // Printed line geometry and email/domain hints help distinguish names from brands.
-export function extract(lines, qr = [], region) {
+export function extract(lines, qr = [], region, fieldScores) {
   const printed = printedName(lines)
   // ID numbers and dates are not phone numbers. Do not infer business fields
   // from identity labels, demographic details or machine-readable ID codes.
@@ -197,9 +203,7 @@ export function extract(lines, qr = [], region) {
   const f = {},
     candidates = [],
     codes = qr.map(parseCode)
-  const predictions = lines.every((l) => l.h && l.w && isFinite(l.x) && isFinite(l.y))
-    ? features(lines).map((v) => predict(v, weights))
-    : []
+  const predictions = fieldScores ?? lineScores(lines)
   for (const [i, { text, h = 1 }] of lines.entries()) {
     if (i === printed.label || i === printed.index) continue
     const [other, org, title, name, addr, , tel] = predictions[i] || Array(8).fill(0)

@@ -158,7 +158,12 @@ function run(blob, fixed) {
       clearTimeout(timer)
       reject(e)
     }
-    worker.postMessage({ blob, fixed, mode: data.settings.mode })
+    worker.postMessage({
+      blob,
+      fixed,
+      mode: data.settings.mode,
+      visual: data.settings.visual !== false,
+    })
   })
 }
 

@@ -4,6 +4,7 @@
 import * as ort from './ort.wasm.min.mjs'
 import { upright } from './upright.js'
 import { multilingual } from './scripts.js'
+import { detectFields } from './detect-fields.js'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 
 const local = (file) => new URL(file, self.location.href).href
@@ -14,7 +15,8 @@ prepareZXingModule({ overrides: { locateFile: () => local('zxing_reader.wasm') }
 
 let models
 async function loadModels() {
-  const session = (file) => ort.InferenceSession.create(local(file), { executionProviders: ['wasm'] })
+  const session = (file) =>
+    ort.InferenceSession.create(local(file), { executionProviders: ['wasm'] })
   const meta = await (await fetch(local('meta.json'))).json()
   const det = await session('det.onnx')
   const rec = await session('rec.onnx')
@@ -236,7 +238,15 @@ self.onmessage = async ({ data }) => {
       .filter(Boolean)
       .join(' and ')
     if (error) console.error(error, codes.reason, text.reason)
-    self.postMessage({ lines: [], ...text.value, qr, error })
+    let layout
+    if (data.blob && data.visual !== false && text.value?.lines.length > 1) {
+      try {
+        layout = await detectFields(ctx.canvas, text.value, qr)
+      } catch {
+        console.warn('Visual field detection unavailable. Keeping text-based fields.')
+      }
+    }
+    self.postMessage({ lines: [], ...text.value, qr, error, layout })
   } catch (error) {
     console.error(error)
     self.postMessage({ lines: [], qr: [], error: 'Image processing' })

@@ -119,6 +119,18 @@ export function Settings({ close, settings, offline }) {
           Auto checks each line separately. For best results, use horizontal print. Chinese coverage
           is mainly Simplified.
         </p>
+        <label class="pair">
+          Visual field detection
+          <input
+            type="checkbox"
+            checked={settings.visual !== false}
+            onChange={(e) => store.settings({ visual: e.currentTarget.checked })}
+          />
+        </label>
+        <p class="small">
+          Use the on-device layout model for incomplete business cards. Turn it off for faster
+          scanning.
+        </p>
         <label>
           Default country for local numbers
           <select
@@ -147,6 +159,9 @@ export function Settings({ close, settings, offline }) {
             </p>
           </div>
         </div>
+        <a href="https://github.com/siva-sub/cardflow" target="_blank" rel="noreferrer">
+          Cardflow source code · AGPL-3.0
+        </a>
         <a href="./licenses.txt" target="_blank" rel="noreferrer">
           Model and software licenses
         </a>

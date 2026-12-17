@@ -8,6 +8,7 @@ const serve = process.argv.includes('--serve')
 await mkdir('dist', { recursive: true })
 await cp('public', 'dist', { recursive: true })
 await cp('models/paddle', 'dist', { recursive: true })
+await copyFile('models/fields/fields.onnx', 'dist/fields.onnx')
 const ort = 'node_modules/onnxruntime-web/dist/'
 for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
   await copyFile(ort + file, `dist/${file}`)
@@ -28,6 +29,7 @@ const licenses = [
   'libphonenumber-js',
 ]
 const notices = [
+  'LICENSE',
   'notices/onnxruntime.txt',
   'node_modules/qrcode/license',
   'node_modules/dijkstrajs/LICENSE.md',

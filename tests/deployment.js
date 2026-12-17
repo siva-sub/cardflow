@@ -39,6 +39,7 @@ async function verify(page, url) {
     'det.onnx',
     'rec.onnx',
     'orient.onnx',
+    'fields.onnx',
     'zh.onnx',
     'ko.onnx',
     'zxing_reader.wasm',

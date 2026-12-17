@@ -6,13 +6,14 @@ export const sideKey = (id, side) => (side === 'back' ? `${id}:back` : id)
 // A saved front from earlier releases has only the original OCR and contact fields.
 export function frontOf(card) {
   if (card.front) return card.front
-  const { thumb, fields, raw, qr, lines, fixed, correctedDegrees, error, identity } = card
+  const { thumb, fields, raw, qr, lines, regions, fixed, correctedDegrees, error, identity } = card
   return {
     thumb,
     fields,
     raw,
     qr,
     lines,
+    regions,
     fixed,
     correctedDegrees,
     error,
@@ -27,7 +28,8 @@ export function readSide(side, result, region) {
     ...side,
     thumb: result.thumb || side.thumb,
     correctedDegrees: result.degrees || side.correctedDegrees,
-    fields: extract(lines, qr, region),
+    fields: { ...extract(lines, qr, region), ...result.layout?.fields },
+    regions: result.layout?.regions,
     identity: printedName(lines).identity,
     raw: lines.map((l) => l.text).join('\n'),
     qr,

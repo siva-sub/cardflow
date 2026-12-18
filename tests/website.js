@@ -7,6 +7,10 @@ const browser = await chromium.launch()
 const origin = 'https://cardflow.work'
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  for (const file of ['index.html', 'privacy/index.html', '404.html']) {
+    const html = await readFile('site/' + file, 'utf8')
+    assert.doesNotMatch(html, /github\s+pages|github\.io/i, file)
+  }
   const thirdParties = []
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -29,6 +33,11 @@ try {
   const click = (label) => page.getByRole('button', { name: label, exact: true }).click()
   await page.goto(origin)
   assert.deepEqual(thirdParties, [])
+  const checkLinks = async () => {
+    const links = await page.locator('a[data-launch]').evaluateAll((items) => items.map((a) => a.href))
+    assert.ok(links.length && links.every((url) => url === 'https://app.cardflow.work/'))
+  }
+  await checkLinks()
   await click('Decline')
   await page.reload()
   assert.equal(await page.locator('.cf-consent').isVisible(), false)
@@ -48,6 +57,7 @@ try {
   assert.equal(events[0][2].analytics_storage, 'granted')
   assert.deepEqual(events.at(-1), ['event', 'open_scanner', { send_to: 'G-C5026S57T0' }])
   await page.goto(origin + '/privacy/')
+  await checkLinks()
   await page.goto(origin + '/?test=private')
   assert.equal(thirdParties.length, 1)
   await page.goto(origin)

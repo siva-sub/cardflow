@@ -1,6 +1,6 @@
 # Cardflow setup and scanning guide
 
-For a quick start, see the [project overview](README.md) or [open Cardflow](https://siva-sub.github.io/cardflow/).
+For a quick start, visit [Cardflow — free business card scanner](https://cardflow.work/), [install the web app for offline use](https://cardflow.work/guides/install-cardflow/) or [open the scanner](https://app.cardflow.work/).
 
 ## Publish on GitHub Pages
 
@@ -109,7 +109,7 @@ npm test
 npx playwright install chromium --only-shell
 npm run test:browser            # includes a production rebuild and real WASM recognition
 node tests/deployment.js        # test the local dist/ in a simulated Pages subdirectory
-node tests/deployment.js https://siva-sub.github.io/cardflow/  # test the public site
+node tests/deployment.js https://app.cardflow.work/  # test the public site
 ```
 
 The deployment check uses a fresh Chromium profile and fictional contacts. It verifies the manifest and offline cache, disconnects the browser, scans the sample and two cards on a printed page, exports a JSON archive and checks the saved contacts after reload. Supply your own Pages URL with its trailing slash to test a fork.

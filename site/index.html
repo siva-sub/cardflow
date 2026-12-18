@@ -5,16 +5,16 @@
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>Free Business Card Scanner Online – No Sign-Up | Cardflow</title>
-  <meta name="description" content="Scan business cards for free with a camera or photo. Save contacts as vCard or CSV. No sign-up, subscription or app install. Works offline after setup.">
+  <title>Cardflow – Free Business Card Scanner App That Works Offline</title>
+  <meta name="description" content="Cardflow is a free business card scanner. Use it in your browser or install the web app on your phone or computer. Scan offline and export vCard or CSV files.">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="author" content="Sivasubramanian Ramanthan">
   <link rel="canonical" href="https://cardflow.work/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="Cardflow">
-  <meta property="og:title" content="Cardflow — Scan business cards for free">
-  <meta property="og:description" content="Turn a photo into contacts for your phone or spreadsheet. Cardflow reads both sides on your device, with no account or subscription.">
+  <meta property="og:title" content="Cardflow — Free business card scanner for your phone or computer">
+  <meta property="og:description" content="Scan printed cards and QR codes on your device. Open Cardflow in your browser or install it to scan and export offline after setup. No sign-up.">
   <meta property="og:url" content="https://cardflow.work/">
   <meta property="og:image" content="https://cardflow.work/images/cardflow.jpg">
   <meta property="og:image:secure_url" content="https://cardflow.work/images/cardflow.jpg">
@@ -23,8 +23,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Cardflow scanning a sample business card and showing the contact details.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Cardflow — Scan business cards for free">
-  <meta name="twitter:description" content="Turn a photo into contacts for your phone or spreadsheet. Cardflow reads both sides on your device, with no account or subscription.">
+  <meta name="twitter:title" content="Cardflow — Free business card scanner for your phone or computer">
+  <meta name="twitter:description" content="Scan printed cards and QR codes on your device. Open Cardflow in your browser or install it to scan and export offline after setup. No sign-up.">
   <meta name="twitter:image" content="https://cardflow.work/images/cardflow.jpg">
   <meta name="twitter:image:alt" content="Cardflow business card scanner with a sample contact.">
   <link rel="icon" href="/images/mark.svg" type="image/svg+xml">
@@ -42,8 +42,18 @@
           "@id": "https://cardflow.work/#website",
           "url": "https://cardflow.work/",
           "name": "Cardflow",
+          "alternateName": ["Cardflow Business Card Scanner", "cardflow.work"],
+          "publisher": { "@id": "https://cardflow.work/#project" },
           "creator": { "@id": "https://cardflow.work/#developer" },
           "inLanguage": "en"
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://cardflow.work/#project",
+          "name": "Cardflow",
+          "url": "https://cardflow.work/",
+          "logo": "https://cardflow.work/images/apple.png",
+          "sameAs": "https://github.com/siva-sub/cardflow"
         },
         {
           "@type": "Person",
@@ -55,8 +65,8 @@
           "@type": "WebPage",
           "@id": "https://cardflow.work/#webpage",
           "url": "https://cardflow.work/",
-          "name": "Free Business Card Scanner Online – No Sign-Up | Cardflow",
-          "description": "Scan business cards for free with a camera or photo. Save contacts as vCard or CSV. No sign-up, subscription or app install. Works offline after setup.",
+          "name": "Cardflow – Free Business Card Scanner App That Works Offline",
+          "description": "Cardflow is a free business card scanner. Use it in your browser or install the web app on your phone or computer. Scan offline and export vCard or CSV files.",
           "isPartOf": {
             "@id": "https://cardflow.work/#website"
           },
@@ -69,8 +79,14 @@
           "@type": "WebApplication",
           "@id": "https://cardflow.work/#scanner",
           "name": "Cardflow",
+          "alternateName": "Cardflow Business Card Scanner",
           "url": "https://app.cardflow.work/",
-          "description": "Scan business cards for free with a camera or photo. Save contacts as vCard or CSV. No sign-up, subscription or app install. Works offline after setup.",
+          "installUrl": "https://app.cardflow.work/",
+          "mainEntityOfPage": { "@id": "https://cardflow.work/#webpage" },
+          "publisher": { "@id": "https://cardflow.work/#project" },
+          "screenshot": "https://cardflow.work/images/scanner-1280.webp",
+          "softwareHelp": { "@type": "WebPage", "url": "https://cardflow.work/guides/install-cardflow/" },
+          "description": "Cardflow is a free business card scanner. Use it in your browser or install the web app on your phone or computer. Scan offline and export vCard or CSV files.",
           "creator": { "@id": "https://cardflow.work/#developer" },
           "isAccessibleForFree": true,
           "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -83,7 +99,8 @@
           "featureList": [
             "On-device business card and QR code scanning",
             "Front and back capture",
-            "Offline scanning after setup",
+            "Installable web app for phones and computers",
+            "Offline scanning and export after setup",
             "Scan multiple cards in one photo",
             "Review and correct contact details",
             "vCard and CSV export"
@@ -114,12 +131,14 @@
     <section class="hero" aria-labelledby="headline">
       <div class="wrap">
         <div class="pitch">
-          <p class="eyebrow"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M3 12h18"/></svg> No sign-up or subscription</p>
-          <h1 id="headline">Scan business <br>cards <span>for free.</span></h1>
-          <p class="lead">Use your camera or choose a photo. Cardflow turns printed details and QR codes into contacts for your phone, Excel or Google Sheets. Your cards stay on your device.</p>
+          <h1 id="headline">
+            <span class="eyebrow"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M3 12h18"/></svg> Cardflow web app</span>
+            Scan business <br>cards <span>for free.</span>
+          </h1>
+          <p class="lead">Cardflow is a free business card scanner that reads printed details and QR codes on your device. Use it in your browser or install it on your phone or computer. Both work offline after setup.</p>
           <div class="actions">
             <a class="action" data-launch="hero" href="https://app.cardflow.work/">Scan a card <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" style="stroke-width:2.15"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
-            <a class="more" href="#how-it-works">How it works <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+            <a class="more" href="/guides/install-cardflow/">How to install <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
           </div>
           <p class="demo-link">No card handy? <a href="/guides/scan-business-cards-free/#two-cards">Try the two-card example</a>.</p>
         </div>
@@ -133,7 +152,7 @@
     <ul class="wrap benefits" aria-label="Scanner features">
       <li>
         <span><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><rect x="2" y="3" width="15" height="12" rx="2"/><path d="M8 15v4M5 19h5"/><rect x="13" y="9" width="9" height="12" rx="1.6" fill="white"/><path d="M17 18h1"/></svg></span>
-        <div><strong>No account needed</strong>Use your phone or computer.</div>
+        <div><strong>No account needed</strong>Scan and export without signing up.</div>
       </li>
       <li>
         <span><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><rect x="5" y="9" width="14" height="12" rx="3"/><path d="M8 9V6a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span>
@@ -141,7 +160,7 @@
       </li>
       <li>
         <span><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true" ><path d="M2 2l20 20M5 7Q3 8 2 9m8-4q7-1 12 4M6 13q2-2 4-2m5-1q2 1 3 3m-8 4q2-2 4 0m-2 3h.01"/></svg></span>
-        <div><strong>Works offline</strong>Set up once while you’re online.</div>
+        <div><strong>Works offline</strong>Wait for “Offline ready” before you disconnect.</div>
       </li>
     </ul>
     <section class="wrap steps section" id="how-it-works" aria-labelledby="how">
@@ -249,8 +268,8 @@
           <p>Open the scanner once with an internet connection. Wait for <strong>Offline ready</strong> before you disconnect. You can then scan, review and export cards in that browser. <a href="/guides/offline-business-card-scanner/">Test offline scanning without uploading a photo</a>.</p>
         </details>
         <details>
-          <summary>Can I install Cardflow on my phone?</summary>
-          <p>On iPhone or iPad, open the scanner in Safari and choose <strong>Share → Add to Home Screen</strong>. On Android, look for <strong>Install app</strong> in your browser menu. Install before your first batch, as the installed app and browser may use separate storage.</p>
+          <summary>How do I install Cardflow on my phone or computer?</summary>
+          <p>Cardflow is a progressive web app (PWA). Open the scanner at <strong>app.cardflow.work</strong>. On iPhone or iPad, choose <strong>Share → Add to Home Screen</strong> in Safari. On Android or desktop, look for <strong>Install app</strong> in a supported browser. Open the new icon online and wait for <strong>Offline ready</strong>. <a href="/guides/install-cardflow/">See the installation steps for your device</a>.</p>
         </details>
         <details>
           <summary>Can I save both sides as one contact?</summary>
@@ -300,6 +319,7 @@
       <a href="#how-it-works">How it works</a>
       <a href="#exports">Exports</a>
       <a href="/guides/cardflow-features/">Features</a>
+      <a href="/guides/install-cardflow/">Install Cardflow</a>
       <a href="#faq">FAQ</a>
       <a href="/guides/">Guides</a>
       <a href="/privacy/">Privacy</a>

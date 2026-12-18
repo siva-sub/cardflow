@@ -1,8 +1,8 @@
 # Cardflow
 
-> Cardflow is a free, browser-based business card scanner for phones and computers. It reads text and contact QR codes on the device. No sign-up is required.
+> Cardflow (cardflow.work) is a free business card scanner for phones and computers. It runs in the browser or as an installed web app. It reads print and QR codes on the device, with no sign-up.
 
-Open the scanner online and wait for Offline ready before scanning offline. Scans stay in the browser. Check OCR results before exporting; cards do not sync to an address book automatically.
+Install from app.cardflow.work, not the information site. Open the scanner online and wait for Offline ready before disconnecting. Scans stay in the browser or installed app that made them. Check OCR results before exporting; cards do not sync to an address book automatically.
 
 ## Product
 
@@ -24,6 +24,7 @@ Open the scanner online and wait for Offline ready before scanning offline. Scan
 - [How to scan a box of business cards for free](https://cardflow.work/guides/bulk-scan-business-cards/): Scan several business cards in one photo or upload a batch from your phone. Check for missed cards and tell a missing scan from a grouped CSV row.
 - [How to scan business cards offline without uploading them](https://cardflow.work/guides/offline-business-card-scanner/): Test Cardflow offline with two fictional cards. See where your browser saves scans and what changes when you import contacts into a cloud account.
 - [How to scan English, Chinese and Korean business cards](https://cardflow.work/guides/chinese-korean-business-card-scanner/): Scan a bilingual name card, recover a missing Chinese or Korean name and keep both spellings when you save the contact to your phone.
+- [How to install Cardflow and scan business cards offline](https://cardflow.work/guides/install-cardflow/): Add the Cardflow business card scanner to your Home Screen or desktop. See how to install the web app and test offline scanning before leaving Wi-Fi.
 
 ## Optional
 

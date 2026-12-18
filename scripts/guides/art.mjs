@@ -5,6 +5,7 @@ import sharp from 'sharp'
 import QRCode from 'qrcode'
 
 const themes = {
+  install: ['#edf0ff', '#accef9', '#295bed', '#1c3989'],
   batch: ['#eff5ff', '#a7d6ff', '#295bf0', '#23418b'],
   local: ['#ebfff8', '#96dbca', '#00847b', '#105457'],
   language: ['#fff2eb', '#ffb6be', '#d44c5a', '#883052'],
@@ -305,10 +306,42 @@ function features(c, d) {
     at(431, 262, 0, 1.27, shadow(check))
   )
 }
+function install(c, d) {
+  const icon = [
+    rect(-44, -44, 88, 88, 22, '#285bed'),
+    at(-7, -5, -12, 1, rect(-26, -18, 52, 36, 7, '#b5d6ff')),
+    rect(-26, -14, 56, 39, 7, 'white'),
+    rect(-16, -3, 36, 5, 2, c),
+    rect(-16, 9, 19, 5, 2, c),
+  ].join('')
+  const desktop = shadow(
+    [
+      rect(-189, -104, 378, 228, 14, d),
+      rect(-181, -95, 362, 204, 10, '#eaf4ff'),
+      rect(-211, 120, 422, 18, 9, 'white'),
+      rect(-54, 120, 108, 7, 3, '#c0d3ef'),
+      at(-102, -29, -8, 0.7, card(c)),
+      at(27, 18, 5, 0.9, card('#047d79', 'Alex Lee')),
+    ].join(''),
+  )
+  const device = shadow(
+    [
+      rect(-74, -124, 148, 248, 24, '#111f3f'),
+      rect(-68, -118, 136, 236, 19, '#fff'),
+      rect(-24, -110, 48, 10, 5, '#111f3f'),
+      at(0, -20, 0, 1, icon),
+      text(-45, 57, 'Cardflow', 21, d),
+      rect(-41, 78, 82, 8, 4, '#c0d3ef'),
+    ].join(''),
+  )
+  return (
+    at(270, 174, -4, 0.98, desktop) + at(446, 193, 8, 1.14, device) + at(490, 301, 0, 1.06, shadow(check))
+  )
+}
 function art(kind) {
   const [bg, sky, c, d] = themes[kind]
   const scene = (
-    { phone, tools, sheet, files, batch, local, language, features }[kind] ||
+    { phone, tools, sheet, files, batch, local, language, features, install }[kind] ||
     ((c, d) => conference(kind === 'bay', c, d))
   )(c, d)
   return [

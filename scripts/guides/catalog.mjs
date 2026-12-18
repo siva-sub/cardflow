@@ -5,6 +5,7 @@ import features from './features.mjs'
 import batch from './batch.mjs'
 import language from './language.mjs'
 import privacy from './private.mjs'
+import install from './install.mjs'
 
 export const hub = {
   slug: '',
@@ -49,4 +50,5 @@ export const posts = [
     category: 'Languages',
     share: 'English, Chinese and Korean name cards',
   },
+  { ...install, kind: 'install', category: 'App setup', share: 'Install Cardflow for offline scanning' },
 ]

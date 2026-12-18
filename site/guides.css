@@ -14,6 +14,8 @@
 .qr-pair img { width: 100%; height: auto; padding: .65rem; }
 .qr-pair figcaption { padding: .9rem 1rem; background: #f6f9fd; font-size: .9em; }
 .qr-pair a { font-weight: 650; }
+.install-examples img { width: min(100%, 20rem); margin: auto; }
+.library .intro a { font-weight: 650; }
 .prose th small { color: #3756a7; }
 @media (min-width: 44rem) {
 .featured-guide { grid-template-columns: 41% minmax(0, 1fr); }

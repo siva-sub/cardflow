@@ -1,11 +1,12 @@
 <p align="center">
-  <a href="https://siva-sub.github.io/cardflow/"><img src="docs/images/icon.png" width="84" height="84" alt="Cardflow app icon"></a>
+  <a href="https://cardflow.work/"><img src="docs/images/icon.png" width="84" height="84" alt="Cardflow app icon"></a>
 </p>
-<h1 align="center">Cardflow</h1>
-<p align="center">Scan business cards with your phone and save them as contacts.<br>Photos and contact details stay on your device.</p>
+<h1 align="center">Cardflow — Free business card scanner</h1>
+<p align="center">Scan business cards and QR codes in your browser or install the web app on your phone or computer.<br>Cardflow works offline after setup. Photos and contact details stay on your device.</p>
 <p align="center">
-  <strong><a href="https://siva-sub.github.io/cardflow/">Open the scanner</a></strong> &nbsp; · &nbsp;
-  <a href="#install-on-your-phone">Install on your phone</a> &nbsp; · &nbsp;
+  <strong><a href="https://cardflow.work/">Cardflow website</a></strong> &nbsp; · &nbsp;
+  <a href="https://app.cardflow.work/">Open the scanner</a> &nbsp; · &nbsp;
+  <a href="https://cardflow.work/guides/install-cardflow/">Install Cardflow</a> &nbsp; · &nbsp;
   <a href="https://github.com/siva-sub/cardflow/releases/latest">Download a release</a>
 </p>
 
@@ -13,7 +14,7 @@
 
 ## Try it in a minute
 
-Open [Cardflow](https://siva-sub.github.io/cardflow/) and tap **Try a sample card**. When Maya Chen appears, tap her name to see the card, contact details and QR link. The sample needs no account or camera access. You can delete it from the review screen.
+Open [Cardflow](https://app.cardflow.work/) and tap **Try a sample card**. When Maya Chen appears, tap her name to see the card, contact details and QR link. The sample needs no account or camera access. You can delete it from the review screen.
 
 For your own cards:
 
@@ -86,7 +87,9 @@ For a single contact, **Contact QR & print** turns the reviewed details into a s
 
 ## Install on your phone
 
-Open [the scanner](https://siva-sub.github.io/cardflow/) in your regular browser, not inside a messaging app.
+[Installation guide with screenshots](https://cardflow.work/guides/install-cardflow/) · [Scanning and export guides](https://cardflow.work/guides/)
+
+Open [the scanner](https://app.cardflow.work/) in your regular browser, not inside a messaging app.
 
 - **Android or desktop:** Tap **Install app** when your browser offers it. If you choose **Not now**, the header button stays hidden for 30 days. You can still install from **Settings** when your browser allows it, or use the browser menu.
 - **iPhone or iPad:** In Safari, tap **Share → Add to Home Screen → Add**. In Cardflow, **Settings → Add to Home Screen** shows the steps. Safari can’t always tell that you’ve installed the app, so choose **Already added** to hide this help.

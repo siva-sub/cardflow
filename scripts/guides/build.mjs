@@ -37,6 +37,7 @@ if (process.argv.includes('--art')) {
 }
 
 const topics = {
+  install: ['Cardflow web app', 'Home Screen', 'Offline setup'],
   phone: ['Free business card scanner', 'iPhone', 'Android'],
   tools: ['Cardflow', 'HubSpot', 'Apple Live Text'],
   sheet: ['Microsoft Excel', 'Google Sheets', 'CSV'],
@@ -51,6 +52,7 @@ const topics = {
 
 function schema(a) {
   const brand = {
+    '@id': site + '/#project',
     '@type': 'Organization',
     name: 'Cardflow',
     url: site + '/',
@@ -77,7 +79,11 @@ function schema(a) {
         citation: [
           ...new Set(
             a.sections
-              .flatMap((s) => Array.from(s.body.matchAll(/href="(https:[^"]+)"/g), (m) => m[1]))
+              .flatMap((s) =>
+                Array.from(s.body.matchAll(/href="(https:[^"]+)"/g), (m) =>
+                  m[1].replaceAll('&amp;', '&'),
+                ),
+              )
               .filter((href) => new URL(href).hostname !== 'app.cardflow.work'),
           ),
         ],
@@ -207,10 +213,10 @@ function library() {
   return [
     `<main class="wrap library" id="main"><p class="eyebrow">Cardflow guides</p>`,
     `<h1>${hub.title}</h1>`,
-    `<p class="intro">Pick a scanner, practise on sample cards or sort out the stack you brought home from a conference.</p>`,
+    `<p class="intro"><a href="/guides/install-cardflow/">Install Cardflow for offline use</a>, practise on sample cards or sort out the stack you brought home from a conference.</p>`,
     `<a class="tile featured-guide" href="${route(focus)}">${art(focus)}<div><p class="eyebrow">${focus.category}</p><h2>${escape(focus.title)}</h2><p>${escape(focus.description)}</p><span>Read the guide →</span></div></a>`,
     tiles(
-      posts.filter((a) => a !== focus),
+      posts.filter((a) => a !== focus && a.kind !== 'install'),
       2,
     ),
     `</main>`,
@@ -228,8 +234,9 @@ function article(a) {
     vegas: ['local', 'bay', 'batch'],
     batch: ['sheet', 'features', 'vegas'],
     language: ['bay', 'files', 'phone'],
-    local: ['phone', 'vegas', 'tools'],
-    features: ['phone', 'batch', 'language'],
+    local: ['install', 'vegas', 'tools'],
+    features: ['install', 'batch', 'language'],
+    install: ['phone', 'local', 'features'],
   }
   return [
     `<main id="main"><article>`,
@@ -310,9 +317,9 @@ await save(
   [
     '# Cardflow',
     '',
-    '> Cardflow is a free, browser-based business card scanner for phones and computers. It reads text and contact QR codes on the device. No sign-up is required.',
+    '> Cardflow (cardflow.work) is a free business card scanner for phones and computers. It runs in the browser or as an installed web app. It reads print and QR codes on the device, with no sign-up.',
     '',
-    'Open the scanner online and wait for Offline ready before scanning offline. Scans stay in the browser. Check OCR results before exporting; cards do not sync to an address book automatically.',
+    'Install from app.cardflow.work, not the information site. Open the scanner online and wait for Offline ready before disconnecting. Scans stay in the browser or installed app that made them. Check OCR results before exporting; cards do not sync to an address book automatically.',
     '',
     '## Product',
     '',

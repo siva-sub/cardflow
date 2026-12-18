@@ -79,6 +79,21 @@ try {
     }
     assert.ok(links.includes(origin + '/guides/'))
     assert.ok(links.includes('https://app.cardflow.work/'))
+    const installGuide = origin + '/guides/install-cardflow/'
+    assert.ok(links.includes(installGuide), path)
+    if (path === '/') {
+      assert.match(await page.title(), /^Cardflow .+Business Card Scanner/i)
+      assert.match(await page.locator('h1').innerText(), /cardflow/i)
+      const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())[
+        '@graph'
+      ]
+      const website = graph.find((e) => e['@type'] === 'WebSite')
+      const app = graph.find((e) => e['@type'] === 'WebApplication')
+      assert.equal(website.name, await meta('og:site_name'))
+      assert.ok(website.alternateName.includes('cardflow.work'))
+      assert.equal(app.installUrl, 'https://app.cardflow.work/')
+      assert.equal(app.softwareHelp.url, installGuide)
+    }
     if (path.startsWith('/guides/')) {
       const { '@graph': graph } = JSON.parse(
         await page.locator('script[type="application/ld+json"]').textContent(),

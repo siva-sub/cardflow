@@ -86,7 +86,7 @@ export default {
     {
       id: 'offline',
       title: 'What works for free and offline?',
-      body: '<p>Scanning, reviewing and all eight export options are free. You don’t need an account. Open <a href="https://app.cardflow.work/">Cardflow</a> online and wait for <strong>Offline ready</strong> before disconnecting. Scans stay in that browser, so <a href="/guides/offline-business-card-scanner/">check your local copy</a> before switching devices or clearing site data.</p>',
+      body: '<p>Scanning, reviewing and all eight export options are free. Use <a href="https://app.cardflow.work/">Cardflow in your browser</a> or <a href="/guides/install-cardflow/">install the web app</a> on your device. Open it online and wait for <strong>Offline ready</strong> before disconnecting. Scans stay in that browser, so <a href="/guides/offline-business-card-scanner/">check your local copy</a> before switching devices or clearing site data.</p>',
     },
   ],
   cta: 'Try the sample card and compare the printed details with its QR code.',

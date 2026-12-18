@@ -34,6 +34,7 @@ try {
       '.css': 'text/css',
       '.woff2': 'font/woff2',
       '.webp': 'image/webp',
+      '.png': 'image/png',
       '.svg': 'image/svg+xml',
     }[extname(file)]
     await route.fulfill({ body: await readFile(file), contentType: type })

@@ -103,6 +103,8 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; font-weight: 740; }
 .pitch .eyebrow, .pitch .actions, .steps .eyebrow { justify-content: center; }
 .pitch h1 { font-size: clamp(2.65rem, 12vw, 4.9rem); letter-spacing: -.065em; line-height: 1.03; }
 .pitch h1 span { color: var(--blue); }
+.demo-link { margin-top: 1.2rem; line-height: 1.5; font-size: .93rem; }
+.demo-link a { font-weight: 650; }
 .lead {
   font-size: clamp(1.05rem, 2.2vw, 1.25rem); letter-spacing: -.015em; line-height: 1.55;
   color: #455978; margin-top: 1.3rem; text-wrap: pretty;

@@ -46,6 +46,12 @@ function schema(a) {
     ? {
         '@type': 'BlogPosting',
         headline: a.title,
+        about: {
+          '@id': site + '/#scanner',
+          '@type': 'WebApplication',
+          name: 'Cardflow',
+          url: 'https://app.cardflow.work/',
+        },
         author: brand,
         publisher: brand,
         articleSection: a.category,
@@ -55,7 +61,9 @@ function schema(a) {
         isPartOf: { '@id': url(hub) },
         citation: [
           ...new Set(
-            a.sections.flatMap((s) => Array.from(s.body.matchAll(/href="(https:[^"]+)"/g), (m) => m[1])),
+            a.sections
+              .flatMap((s) => Array.from(s.body.matchAll(/href="(https:[^"]+)"/g), (m) => m[1]))
+              .filter((href) => new URL(href).hostname !== 'app.cardflow.work'),
           ),
         ],
       }
@@ -300,6 +308,15 @@ await save(
 )
 
 // Keep both samples in sync with the actual scanner exports. All records are fictional.
+const input = await readFile('docs/images/test-cards.png')
+const output = 'site/guides/examples/two-business-cards.png'
+if (process.argv.includes('--check')) {
+  if (!input.equals(await readFile(output)))
+    throw Error('The example image does not match the tested input')
+} else {
+  await mkdir(dirname(output), { recursive: true })
+  await writeFile(output, input)
+}
 const examples = [
   {
     name: 'Maya Chen',

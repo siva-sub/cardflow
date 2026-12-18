@@ -13,7 +13,7 @@ Open the scanner online and wait for Offline ready before scanning offline. Scan
 ## Guides and comparisons
 
 - [All guides](https://cardflow.work/guides/): Illustrated scanner tutorials and comparisons.
-- [How to scan business cards for free on iPhone or Android](https://cardflow.work/guides/scan-business-cards-free/): Use your phone camera or an existing photo to scan business cards for free. Check the text and save contacts without an account or an app download.
+- [How to scan business cards for free on iPhone or Android](https://cardflow.work/guides/scan-business-cards-free/): Scan business cards for free on iPhone or Android, with no account or subscription. Try a two-card photo, compare the results and export to contacts or CSV.
 - [Free business card scanners: Cardflow, HubSpot or Live Text?](https://cardflow.work/guides/free-business-card-scanner-comparison/): Compare Cardflow, HubSpot’s free scanner and iPhone Live Text for sending an email, saving a CRM contact or turning a stack of cards into a spreadsheet.
 - [How to scan business cards into Excel or Google Sheets](https://cardflow.work/guides/business-cards-to-excel-google-sheets/): Turn business cards into a CSV for Excel or Google Sheets. Try a sample file, keep phone numbers intact and check why two scans can become one row.
 - [How to scan business cards offline at CES in Las Vegas](https://cardflow.work/guides/ces-business-cards/): Test offline scanning before CES, split business cards into batches by venue and spot a missing contact even when your scan count looks right.

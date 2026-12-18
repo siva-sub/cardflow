@@ -4,15 +4,27 @@ export default [
     title: 'How to scan business cards for free on iPhone or Android',
     seoTitle: 'Scan Business Cards for Free on iPhone & Android | Cardflow',
     description:
-      'Use your phone camera or an existing photo to scan business cards for free. Check the text and save contacts without an account or an app download.',
-    lead: 'Got a business card and no scanner app? Open Cardflow in your phone’s browser. It reads the card on your device and lets you save a contact or a spreadsheet for free. You don’t need to sign up.',
+      'Scan business cards for free on iPhone or Android, with no account or subscription. Try a two-card photo, compare the results and export to contacts or CSV.',
+    lead: 'Open Cardflow in your browser, tap Start camera and hold your phone over a business card. Choose Export → Phone contacts to save a vCard. Scanning, checking the details and downloading the file are all free. You don’t need an account.',
     sections: [
       {
         id: 'first-scan',
         title: 'Can I try it without sharing my camera?',
         body: [
-          '<p>Yes. In an empty <strong>Current session</strong>, tap <strong>Try a sample card</strong>. Open the result and compare the name and email address with the image. That’s the quickest way to see what you’ll get before you use a real card.</p>',
+          '<p>Yes. <a href="https://app.cardflow.work/" data-launch="sample">Open the free business card scanner</a>. In an empty <strong>Current session</strong>, tap <strong>Try a sample card</strong>. Look for Maya Chen at Northline Studio. Tap the result to compare each field with the photo.</p>',
           '<p>If someone already sent you a picture, choose <strong>Upload</strong> and select it from your phone. Skip the screenshot if you have the original. Small type tends to disappear first when a picture gets resized.</p>',
+        ].join('\n'),
+      },
+      {
+        id: 'two-cards',
+        title: 'Can I scan multiple business cards in one photo?',
+        body: [
+          '<p>Yes. Here’s a test you can repeat. The two cards below sit on a printed page with its own email address. That extra address makes it easy to spot a bad crop.</p>',
+          '<figure class="scan-example"><img src="/guides/examples/two-business-cards.png" width="1800" height="1300" loading="lazy" alt="Two fictional business cards for Maya Chen and Alex Lee, spaced apart over a printed meeting agenda."><figcaption><a download href="/guides/examples/two-business-cards.png">Download the two-card test image</a> (PNG)</figcaption></figure>',
+          '<p>Start an empty session and choose <strong>Upload</strong>. Select the downloaded image. We ran this test in Chromium with Cardflow 1.6.1 after <strong>Offline ready</strong>, with the connection switched off.</p>',
+          '<div class="example"><h3>What the scanner picked up</h3><ul><li><strong>Maya Chen:</strong> the email came from the printed card. Her QR code points to a web address.</li><li><strong>Alex Lee:</strong> his QR code contains a vCard. The phone number came through with the UK country code, +44.</li><li><strong>The meeting agenda:</strong> its email address didn’t appear in either scan.</li></ul></div>',
+          '<p>If you’ve already tried the built-in sample, you might be looking at three scans and only two contacts. Maya appears twice. <strong>Export → Scan log</strong> keeps all three scans. <strong>Spreadsheet or CRM</strong> groups the matching cards.</p>',
+          '<p>These are clean, fictional cards. For real ones, I’d use a plain background and put shiny or unusually small cards in a separate photo.</p>',
         ].join('\n'),
       },
       {

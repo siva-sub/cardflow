@@ -8,6 +8,7 @@ Open the scanner online and wait for Offline ready before scanning offline. Scan
 
 - [Cardflow](https://cardflow.work/): Features, setup and export options.
 - [Open scanner](https://app.cardflow.work/): Interactive web app. Requires JavaScript and browser storage.
+- [Worked example](https://cardflow.work/guides/scan-business-cards-free/#two-cards): Repeat the offline scan with a downloadable image of two fictional cards.
 - [Privacy](https://cardflow.work/privacy/): Storage, consent and limits of analytics.
 
 ## Guides and comparisons
@@ -19,6 +20,10 @@ Open the scanner online and wait for Offline ready before scanning offline. Scan
 - [How to scan business cards offline at CES in Las Vegas](https://cardflow.work/guides/ces-business-cards/): Test offline scanning before CES, split business cards into batches by venue and spot a missing contact even when your scan count looks right.
 - [From business cards to follow-up emails at Singapore FinTech Festival](https://cardflow.work/guides/singapore-fintech-festival-contacts/): Scan business cards at Singapore FinTech Festival, save meeting notes and send a useful follow-up. See two sample emails and a team handoff.
 - [vCard vs. CSV: how do I save business cards to my contacts?](https://cardflow.work/guides/vcard-vs-csv/): Choose VCF for your phone’s address book or CSV for a spreadsheet. See how to import business cards into iPhone or Google Contacts and check for duplicates.
+- [Cardflow features: scan business cards, QR codes and both sides](https://cardflow.work/guides/cardflow-features/): See what Cardflow reads from a business card and its QR code. Compare eight free export options, including vCard, CSV with photos and a follow-up tracker.
+- [How to scan a box of business cards for free](https://cardflow.work/guides/bulk-scan-business-cards/): Scan several business cards in one photo or upload a batch from your phone. Check for missed cards and tell a missing scan from a grouped CSV row.
+- [How to scan business cards offline without uploading them](https://cardflow.work/guides/offline-business-card-scanner/): Test Cardflow offline with two fictional cards. See where your browser saves scans and what changes when you import contacts into a cloud account.
+- [How to scan English, Chinese and Korean business cards](https://cardflow.work/guides/chinese-korean-business-card-scanner/): Scan a bilingual name card, recover a missing Chinese or Korean name and keep both spellings when you save the contact to your phone.
 
 ## Optional
 

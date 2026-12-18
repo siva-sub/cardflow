@@ -2,8 +2,13 @@
 import { readFile, mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
+import QRCode from 'qrcode'
 
 const themes = {
+  batch: ['#eff5ff', '#a7d6ff', '#295bf0', '#23418b'],
+  local: ['#ebfff8', '#96dbca', '#00847b', '#105457'],
+  language: ['#fff2eb', '#ffb6be', '#d44c5a', '#883052'],
+  features: ['#f2edff', '#bab8ff', '#6757e4', '#33267e'],
   phone: ['#eff7ff', '#aecfff', '#2655ed', '#1137ad'],
   tools: ['#f4eeff', '#c1b6fa', '#704ade', '#43239d'],
   sheet: ['#ecfffb', '#9ee2d9', '#008378', '#075a5d'],
@@ -202,12 +207,110 @@ function conference(bay, c, d) {
   )
   return `<circle cx="463" cy="120" r="80" fill="#fff6cd"/><g opacity=".36">${skyline}</g>${bay ? hotel : wheel}${rect(0, 310, 600, 65, 0, d)}${badge}${at(387, 274, -9, 0.95, card(c))}`
 }
+function batch(c, d) {
+  const grid = at(
+    300,
+    187,
+    -6,
+    1,
+    shadow(
+      [
+        rect(-217, -149, 434, 298, 25, d),
+        ...[
+          [-104, -62, c, 'Amy Chen'],
+          [104, -62, '#08a17a', 'Kiran Das'],
+          [-104, 62, '#eb6845', 'Eli Tan'],
+          [104, 62, '#6453be', 'Jamie Ng'],
+        ].map(([x, y, col, n]) => at(x, y, 0, 0.704, card(col, n))),
+        `<path d="M-191-110h-19v18M191-110h19v18M-191 110h-19v-18M191 110h19v-18" fill="none" stroke="#6cffe4" stroke-width="4"/>`,
+      ].join(''),
+    ),
+  )
+  return grid + at(495, 271, 0, 1.42, shadow(check))
+}
+function local(c, d) {
+  const safe = [
+    `<rect x="-56" y="-102" width="112" height="150" rx="55" fill="none" stroke="${d}" stroke-width="26"/>`,
+    rect(-98, -33, 196, 155, 21, c),
+    `<circle cy="28" r="23" fill="white"/>`,
+    rect(-10, 26, 20, 52, 9, 'white'),
+  ].join('')
+  return (
+    at(263, 176, -11, 1.43, card(d)) +
+    at(419, 221, 5, 0.9, shadow(safe)) +
+    at(479, 309, 0, 0.91, shadow(check))
+  )
+}
+function language(c, d) {
+  const panel = (x, y, r, col, title, sub) =>
+    at(
+      x,
+      y,
+      r,
+      1,
+      shadow(
+        [
+          rect(-153, -96, 306, 192, 17, 'white'),
+          at(-104, -41, 0, 1.15, avatar(col)),
+          text(-57, -26, title, 43, col),
+          text(-126, 34, sub, 24, d),
+          rect(-126, 54, 134, 9, 4, '#c1cce1'),
+          rect(50, 47, 78, 23, 11, col),
+        ].join(''),
+      ),
+    )
+  return (
+    panel(207, 133, -10, c, '林欣怡', 'Lim Xin Yi') + panel(385, 243, 7, d, '박서연', 'Seo-yeon Park')
+  )
+}
+function features(c, d) {
+  const qr = QRCode.create('https://cardflow.work/guides/cardflow-features/', {
+    errorCorrectionLevel: 'M',
+  }).modules
+  const glyph = repeat(qr.size, (y) =>
+    repeat(qr.size, (x) => (qr.get(y, x) ? rect(x * 5, y * 5, 5, 5, 0, d) : '')),
+  )
+  const pdf = at(
+    435,
+    134,
+    11,
+    1,
+    shadow(
+      [
+        rect(-90, -111, 180, 222, 15, 'white'),
+        rect(-71, -89, 142, 66, 10, c),
+        text(-41, -45, 'CSV', 39, 'white'),
+        ...[1, 2, 3].map((n) => rect(-65, n * 25 - 15, 135, 10, 5, '#c6d6ea')),
+      ].join(''),
+    ),
+  )
+  return (
+    pdf +
+    at(
+      249,
+      214,
+      -7,
+      1,
+      shadow(
+        [
+          rect(-181, -117, 362, 234, 19, 'white'),
+          at(-150, -73, 0, 1, glyph),
+          at(85, -46, 0, 1.52, avatar(c)),
+          text(29, 25, 'Contact', 28, d),
+          rect(32, 43, 107, 9, 4, '#b6cae0'),
+          rect(32, 66, 69, 9, 4, '#b6cae0'),
+        ].join(''),
+      ),
+    ) +
+    at(431, 262, 0, 1.27, shadow(check))
+  )
+}
 function art(kind) {
   const [bg, sky, c, d] = themes[kind]
-  const scene = ({ phone, tools, sheet, files }[kind] || ((c, d) => conference(kind === 'bay', c, d)))(
-    c,
-    d,
-  )
+  const scene = (
+    { phone, tools, sheet, files, batch, local, language, features }[kind] ||
+    ((c, d) => conference(kind === 'bay', c, d))
+  )(c, d)
   return [
     `<svg viewBox="0 0 600 375" xmlns="http://www.w3.org/2000/svg" width="600" height="375">`,
     `<defs><linearGradient id="wash" x2=".83" y2="1"><stop stop-color="${bg}"/><stop offset="1" stop-color="${sky}"/></linearGradient>`,

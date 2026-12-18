@@ -25,6 +25,11 @@ jobs:
       - run: |
           test -s site/index.html
           test -s site/robots.txt
+          test -s site/sitemap.xml
+      - name: Create a per-release IndexNow ownership proof
+        run: |
+          key=$(openssl rand -hex 16)
+          printf '%s' "$key" > "site/$key.txt"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site/

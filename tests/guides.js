@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { hub, posts } from '../scripts/guides/catalog.mjs'
+import { posts } from '../scripts/guides/catalog.mjs'
 
 const origin = 'https://cardflow.work'
 const live = process.argv.includes('--live')
@@ -71,6 +71,10 @@ try {
       if (u.origin !== origin) continue
       if (u.pathname.endsWith('/')) assert.ok(paths.includes(u.pathname), link)
       else await readFile(localPath(u.pathname))
+      if (u.hash && u.pathname !== path) {
+        const target = await readFile(localPath(u.pathname), 'utf8')
+        assert.ok(target.includes(`id="${u.hash.slice(1)}"`), link)
+      }
       if (u.hash && u.pathname === path) assert.equal(await page.locator(u.hash).count(), 1, link)
     }
     assert.ok(links.includes(origin + '/guides/'))
@@ -89,6 +93,14 @@ try {
       } else {
         assert.ok(agentIndex.includes(canonical) && feed.includes(canonical))
         assert.equal(graph[0]['@type'], 'BlogPosting')
+        const topics = await page
+          .locator('meta[property="article:tag"]')
+          .evaluateAll((tags) => tags.map((t) => t.content))
+        assert.deepEqual(topics, graph[0].keywords)
+        assert.ok(topics.length >= 2)
+        assert.equal(graph[0].about.url, 'https://app.cardflow.work/')
+        if (path === '/guides/cardflow-features/')
+          assert.equal(await page.locator('.prose tbody tr').count(), 8)
         assert.equal(await meta('og:type'), 'article')
         assert.equal(await page.locator('.prose').count(), 1)
         assert.ok((await page.locator('.prose').textContent()).length > 1200)

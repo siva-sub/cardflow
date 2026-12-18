@@ -3,6 +3,23 @@
 .library h1 { max-width: 18em; }
 .intro { max-width: 38em; margin-top: 1.2rem; line-height: 1.6; font-size: clamp(1.05rem, 1.55vw, 1.24rem); text-wrap: pretty; }
 .library .guide-grid { margin-top: 2.8rem; }
+.outputs .feature-link { color: white; font-weight: 670; font-size: 1rem; display: inline-block; margin-top: 1rem; }
+.featured-guide { display: grid; background: #f4f6ff; margin-top: 2rem; align-items: center; }
+.featured-guide > div { padding: clamp(1.1rem, 3.2vw, 2.4rem); }
+.featured-guide h2 { margin: .75rem 0; font-size: clamp(1.46rem, 2.8vw, 2.15rem); }
+.featured-guide p:not(.eyebrow), .qr-pair figcaption { color: #435579; line-height: 1.56; }
+.featured-guide span { display: block; margin-top: 1rem; color: #214bd4; font-weight: 700; }
+.qr-pair { display: grid; gap: .85rem; }
+.qr-pair figure { display: flex; flex-direction: column; justify-content: space-between; border-radius: .92rem; border: 1px solid var(--rule); overflow: hidden; margin: 0; }
+.qr-pair img { width: 100%; height: auto; padding: .65rem; }
+.qr-pair figcaption { padding: .9rem 1rem; background: #f6f9fd; font-size: .9em; }
+.qr-pair a { font-weight: 650; }
+.prose th small { color: #3756a7; }
+@media (min-width: 44rem) {
+.featured-guide { grid-template-columns: 41% minmax(0, 1fr); }
+.featured-guide .guide-art { height: 100%; object-fit: contain; }
+.qr-pair { grid-template-columns: 1fr 1fr; }
+}
 .reading-list { padding-block: clamp(3rem, 6vw, 5rem); }
 .answers + .reading-list { border-top: 1px solid var(--rule); }
 .guide-title { display: flex; justify-content: space-between; gap: .4rem 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.9rem; }

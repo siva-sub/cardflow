@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { csv, groups, vCards } from '../../src/contacts.js'
+import { followUp } from '../../src/outputs.js'
 import { hub, posts } from './catalog.mjs'
 
 const site = 'https://cardflow.work'
@@ -35,6 +36,19 @@ if (process.argv.includes('--art')) {
   await draw(pages)
 }
 
+const topics = {
+  phone: ['Free business card scanner', 'iPhone', 'Android'],
+  tools: ['Cardflow', 'HubSpot', 'Apple Live Text'],
+  sheet: ['Microsoft Excel', 'Google Sheets', 'CSV'],
+  files: ['vCard', 'CSV', 'Google Contacts'],
+  bay: ['Singapore FinTech Festival', 'Follow-up emails'],
+  vegas: ['CES Las Vegas', 'Offline scanning'],
+  features: ['Business card OCR', 'QR codes', 'Contact exports'],
+  batch: ['Batch scanning', 'Duplicate contacts'],
+  local: ['Offline OCR', 'On-device privacy'],
+  language: ['Simplified Chinese', 'Korean', 'Bilingual name cards'],
+}
+
 function schema(a) {
   const brand = {
     '@type': 'Organization',
@@ -55,6 +69,7 @@ function schema(a) {
         author: brand,
         publisher: brand,
         articleSection: a.category,
+        keywords: topics[a.kind],
         datePublished: published,
         mainEntityOfPage: url(a),
         isAccessibleForFree: true,
@@ -111,7 +126,7 @@ function schema(a) {
     },
     null,
     2,
-  ).replaceAll('<', '\u003c')
+  ).replaceAll('<', '\\u003c')
 }
 
 function head(a) {
@@ -135,6 +150,7 @@ function head(a) {
     a.slug
       ? `<meta name="author" content="Cardflow"><meta property="article:published_time" content="${published}"><meta property="article:section" content="${a.category}">`
       : '',
+    ...(topics[a.kind] || []).map((tag) => `<meta property="article:tag" content="${escape(tag)}">`),
     `<link rel="icon" href="/images/mark.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/images/apple.png">`,
     `<link rel="alternate" type="application/rss+xml" title="Cardflow guides" href="/guides/feed.xml">`,
     `<link rel="preload" as="font" type="font/woff2" href="/images/dm-sans.woff2" crossorigin>`,
@@ -187,11 +203,16 @@ function invitation(message) {
   return `<section class="wrap invitation"><div><h2>Try Cardflow for free</h2><p>${escape(message)}</p></div>${button}</section>`
 }
 function library() {
+  const focus = posts.find((a) => a.kind === 'features')
   return [
     `<main class="wrap library" id="main"><p class="eyebrow">Cardflow guides</p>`,
     `<h1>${hub.title}</h1>`,
-    `<p class="intro">Pick a scanner, check your first contact or sort out the stack of cards you brought home from a conference.</p>`,
-    tiles(posts, 2),
+    `<p class="intro">Pick a scanner, practise on sample cards or sort out the stack you brought home from a conference.</p>`,
+    `<a class="tile featured-guide" href="${route(focus)}">${art(focus)}<div><p class="eyebrow">${focus.category}</p><h2>${escape(focus.title)}</h2><p>${escape(focus.description)}</p><span>Read the guide →</span></div></a>`,
+    tiles(
+      posts.filter((a) => a !== focus),
+      2,
+    ),
     `</main>`,
     invitation('Try a sample card or use your own photo. No account needed.'),
   ].join('\n')
@@ -199,12 +220,16 @@ function library() {
 
 function article(a) {
   const links = {
-    phone: ['tools', 'sheet', 'files'],
-    tools: ['phone', 'vegas', 'files'],
-    sheet: ['files', 'bay', 'phone'],
-    files: ['phone', 'tools', 'sheet'],
-    bay: ['vegas', 'sheet', 'files'],
-    vegas: ['bay', 'phone', 'sheet'],
+    phone: ['batch', 'tools', 'files'],
+    tools: ['phone', 'local', 'features'],
+    sheet: ['files', 'batch', 'features'],
+    files: ['phone', 'features', 'sheet'],
+    bay: ['language', 'sheet', 'vegas'],
+    vegas: ['local', 'bay', 'batch'],
+    batch: ['sheet', 'features', 'vegas'],
+    language: ['bay', 'files', 'phone'],
+    local: ['phone', 'vegas', 'tools'],
+    features: ['phone', 'batch', 'language'],
   }
   return [
     `<main id="main"><article>`,
@@ -293,6 +318,7 @@ await save(
     '',
     `- [Cardflow](${site}/): Features, setup and export options.`,
     '- [Open scanner](https://app.cardflow.work/): Interactive web app. Requires JavaScript and browser storage.',
+    '- [Worked example](https://cardflow.work/guides/scan-business-cards-free/#two-cards): Repeat the offline scan with a downloadable image of two fictional cards.',
     `- [Privacy](${site}/privacy/): Storage, consent and limits of analytics.`,
     '',
     '## Guides and comparisons',
@@ -333,11 +359,10 @@ const examples = [
   { name: 'Alex Rossi', company: 'Example Works', email: 'alex@works.example', phone: '+1 212 555 0127' },
 ].map((fields, i) => ({ fields, time: Date.parse(published) + 60000 * i, sid: i % 2, qr: [] }))
 const sample = groups(examples, 'US')
-await save(
-  'site/guides/examples/contacts.csv',
-  csv(sample, [
-    { id: 0, name: 'Demo morning' },
-    { id: 1, name: 'Demo afternoon' },
-  ]),
-)
+const sessions = [
+  { id: 0, name: 'Demo morning' },
+  { id: 1, name: 'Demo afternoon' },
+]
+await save('site/guides/examples/contacts.csv', csv(sample, sessions))
+await save('site/guides/examples/follow-up.csv', followUp(sample, sessions))
 await save('site/guides/examples/contacts.vcf', vCards(sample))

@@ -2,3 +2,5 @@
 *.onnx binary
 *.png binary
 .github/workflows/*.yml text eol=lf
+# Keep scanner exports byte-for-byte, including vCard CRLF line endings.
+site/guides/examples/* -text whitespace=cr-at-eol

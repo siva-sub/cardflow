@@ -1,0 +1,25 @@
+# Cardflow
+
+> Cardflow is a free, browser-based business card scanner for phones and computers. It reads text and contact QR codes on the device. No sign-up is required.
+
+Open the scanner online and wait for Offline ready before scanning offline. Scans stay in the browser. Check OCR results before exporting; cards do not sync to an address book automatically.
+
+## Product
+
+- [Cardflow](https://cardflow.work/): Features, setup and export options.
+- [Open scanner](https://app.cardflow.work/): Interactive web app. Requires JavaScript and browser storage.
+- [Privacy](https://cardflow.work/privacy/): Storage, consent and limits of analytics.
+
+## Guides and comparisons
+
+- [All guides](https://cardflow.work/guides/): Illustrated scanner tutorials and comparisons.
+- [How to scan business cards for free on iPhone or Android](https://cardflow.work/guides/scan-business-cards-free/): Use your phone camera or an existing photo to scan business cards for free. Check the text and save contacts without an account or an app download.
+- [Free business card scanners: Cardflow, HubSpot or Live Text?](https://cardflow.work/guides/free-business-card-scanner-comparison/): Compare Cardflow, HubSpot’s free scanner and iPhone Live Text for sending an email, saving a CRM contact or turning a stack of cards into a spreadsheet.
+- [How to scan business cards into Excel or Google Sheets](https://cardflow.work/guides/business-cards-to-excel-google-sheets/): Turn business cards into a CSV for Excel or Google Sheets. Try a sample file, keep phone numbers intact and check why two scans can become one row.
+- [How to scan business cards offline at CES in Las Vegas](https://cardflow.work/guides/ces-business-cards/): Test offline scanning before CES, split business cards into batches by venue and spot a missing contact even when your scan count looks right.
+- [From business cards to follow-up emails at Singapore FinTech Festival](https://cardflow.work/guides/singapore-fintech-festival-contacts/): Scan business cards at Singapore FinTech Festival, save meeting notes and send a useful follow-up. See two sample emails and a team handoff.
+- [vCard vs. CSV: how do I save business cards to my contacts?](https://cardflow.work/guides/vcard-vs-csv/): Choose VCF for your phone’s address book or CSV for a spreadsheet. See how to import business cards into iPhone or Google Contacts and check for duplicates.
+
+## Optional
+
+- [Guide updates](https://cardflow.work/guides/feed.xml): RSS feed.

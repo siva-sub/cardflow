@@ -5,6 +5,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "guides": "node scripts/guides/build.mjs",
+    "test:guides": "npm run guides -- --check && node tests/guides.js",
     "dev": "node build.mjs --serve",
     "build": "node build.mjs",
     "test": "node --test tests/*.test.js",

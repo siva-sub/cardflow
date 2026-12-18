@@ -52,7 +52,15 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; font-weight: 740; }
 .masthead { border-bottom: 1px solid var(--rule); }
 .masthead .wrap, .foot { display: flex; align-items: center; justify-content: space-between; }
 .masthead .wrap { min-height: 4.25rem; gap: .5rem; padding-block: .5rem; flex-wrap: wrap; }
-.masthead nav { display: none; }
+.masthead nav { display: flex; font-size: .925rem; }
+@media (max-width: 53.124rem) {
+  .masthead nav a:not([href="/guides/"]) { display: none; }
+}
+@media (max-width: 26rem) {
+  .masthead .logo { font-size: 1.15rem; gap: .35rem; }
+  .masthead .logo img { width: 1.6rem; }
+  .masthead .action svg { display: none; }
+}
 .masthead nav, .foot nav { align-items: center; gap: clamp(1rem, 2.6vw, 2.5rem); }
 .masthead nav a, .foot nav a, .foot button {
   display: inline-flex; gap: .3rem; align-items: center; min-height: 44px;
@@ -73,6 +81,14 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; font-weight: 740; }
   box-shadow: 0 2px 3px #0b183408; background: #fff; color: var(--blue); border: 1px solid #cad9fb; border-radius: .75rem;
 }
 .masthead .action:hover { background: #f4f8ff; border-color: #9ab8f9; }
+@media (max-width: 26rem) {
+  .masthead .action { padding-inline: .6rem; font-size: .84rem; }
+}
+@media (max-width: 22rem) {
+  .masthead .wrap { width: 93%; }
+  .masthead .logo { font-size: 1.08rem; }
+  .masthead nav { font-size: .86rem; }
+}
 .more { font-size: .94rem; gap: .38rem; }
 .more:hover { color: var(--blue); }
 

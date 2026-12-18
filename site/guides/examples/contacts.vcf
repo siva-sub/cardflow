@@ -1,0 +1,17 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Maya Chen
+N:;Maya Chen;;;
+ORG:Northline Studio
+EMAIL:maya@northline.example
+TEL:+14155550149
+TEL:+14155550126
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Alex Rossi
+N:;Alex Rossi;;;
+ORG:Example Works
+EMAIL:alex@works.example
+TEL:+12125550127
+END:VCARD

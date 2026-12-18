@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://cardflow.work/</loc></url>
-  <url><loc>https://cardflow.work/privacy/</loc></url>
+  <url><loc>https://cardflow.work/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/privacy/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/scan-business-cards-free/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/free-business-card-scanner-comparison/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/business-cards-to-excel-google-sheets/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/ces-business-cards/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/singapore-fintech-festival-contacts/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://cardflow.work/guides/vcard-vs-csv/</loc><lastmod>2026-12-18</lastmod></url>
 </urlset>

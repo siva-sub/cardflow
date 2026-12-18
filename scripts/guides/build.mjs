@@ -157,7 +157,7 @@ function head(a) {
       ? `<meta name="author" content="Cardflow"><meta property="article:published_time" content="${published}"><meta property="article:section" content="${a.category}">`
       : '',
     ...(topics[a.kind] || []).map((tag) => `<meta property="article:tag" content="${escape(tag)}">`),
-    `<link rel="icon" href="/images/mark.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/images/apple.png">`,
+    `<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><link rel="apple-touch-icon" href="/images/apple.png">`,
     `<link rel="alternate" type="application/rss+xml" title="Cardflow guides" href="/guides/feed.xml">`,
     `<link rel="preload" as="font" type="font/woff2" href="/images/dm-sans.woff2" crossorigin>`,
     `<link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/guides.css">`,

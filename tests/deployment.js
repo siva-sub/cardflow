@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { site } from './site.js'
 import { checkLayouts } from './layout.js'
+import { checkFavicon } from './favicon.js'
 
 async function verify(page, url) {
   const context = page.context()
@@ -30,10 +31,12 @@ async function verify(page, url) {
     const entries = await (await caches.open(paths[0])).keys()
     return { scope: registration.scope, manifest, cached: entries.map((e) => e.url) }
   })
+  await checkFavicon(page, new URL('icon-192.png', url).href)
   assert.equal(status.scope, url)
   assert.equal(status.manifest.short_name, 'Cardflow')
   assert.equal(new URL(status.manifest.start_url, url).href, url)
   for (const file of [
+    'favicon.ico',
     'reader.js',
     'detector.js',
     'det.onnx',

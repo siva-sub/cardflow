@@ -13,6 +13,7 @@ export async function site(run, asset = (file) => readFile(`dist/${file}`)) {
     '.css': 'text/css',
     '.webmanifest': 'application/manifest+json',
     '.png': 'image/png',
+    '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml',
   }
   const server = createServer(async (req, res) => {

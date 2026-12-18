@@ -4,6 +4,7 @@ import { extname } from 'node:path'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { posts } from '../scripts/guides/catalog.mjs'
+import { checkFavicon } from './favicon.js'
 
 const origin = 'https://cardflow.work'
 const live = process.argv.includes('--live')
@@ -52,6 +53,7 @@ try {
     )
     assert.doesNotMatch(source, /github\.io|github\s+pages|noindex|nosnippet/i)
     assert.equal(await page.locator('h1').count(), 1)
+    await checkFavicon(page, origin + '/favicon.png', live ? null : 'site')
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), canonical)
     const meta = (key) => page.locator(`[name="${key}"],[property="${key}"]`).getAttribute('content')
     assert.equal(await meta('og:url'), canonical)

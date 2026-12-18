@@ -32,6 +32,24 @@ After adding LICA, overall top-1 classification on the same validation split was
 
 On the doctor-card spot check, the primary name matched the manual reading on 10/10 crops, the printed phone number was present on 9/9 with a number, the expected email was present on 6/10, and 2/3 visible QR codes decoded. This check compared fields after extraction from pre-cropped images; it is not a blind benchmark of the camera. Misread letters in domains, missing @ signs, tiny print and stylized QR codes remain risks.
 
+## Split names and the Myna OCR trial (1.7.3)
+
+On a card with a name printed on two lines, both lines could be legible and the surname could still land in Company. The parser now checks whether two neighboring words share a row or form an aligned stack. An email matching both parts can confirm a pair. Otherwise it compares the typography and scores the proposed full name with the same local field classifier. The original OCR boxes and spelling stay intact. A single-word brand and a surname can still look alike, especially without a company domain.
+
+The trial used eight synthetic identities in four layouts each: one line on a dark background, separated words on one row, two stacked lines with a company, and two stacked lines without a company and with a shared mailbox. These are clean English-language renders (1320 by 720), not a camera test or a population accuracy estimate. The examples informed the fix.
+
+| Check | Cardflow 1.7.2 | Cardflow 1.7.3 | [Myna OCR 1.0.0](https://huggingface.co/greasebird/myna-ocr/tree/cb972d4a26b23913321752586b580e673c678feb) |
+| --- | ---: | ---: | ---: |
+| All printed text matched | 32/32 | 32/32 | 29/32 |
+| Full name in the Name field | 10/32 | 32/32 | Not evaluated |
+| Correct Company, including blanks | 24/32 | 32/32 | Not evaluated |
+
+For the text comparison, order boxes top to bottom and left to right within a row, ignore case and whitespace, and keep punctuation. Myna repeated one initial and dropped a dot in each of two email domains. Its [published document benchmarks](https://github.com/BevinV/myna-ocr#results-100) compare against Indra OCR 1.2.0, not this app’s Indra Tiny v1 pipeline. The full Myna converter ran locally in Python, not browser WASM, so its timing is not a browser speed comparison. Its 21 ONNX files total about 46 MB. Cardflow’s three Indra networks total under 0.5 MB, excluding the separate language, layout and segmentation models.
+
+A [compact binary name classifier](https://huggingface.co/SupratimRK/compact-name-classifier) labels names versus non-names, not people versus companies. The [BiLSTM person/company model](https://huggingface.co/ele-sage/bilstm-uncased-name-classifier) has the right labels but no ready ONNX export. Neither uses the locations of the words. No new weights or network requests are needed to classify a pair.
+
+Run `node --test tests/contacts.test.js` for field cases. After `npm run build`, run `node tests/visual.js` for a two-line JPEG through the actual offline worker, with the original OCR text retained.
+
 ## Mixed-script recognition
 
 The default **Auto** mode operates on text lines, not the presumed language of an entire card. Indra Tiny locates lines. Clear Latin words, email addresses and numbers take a fast path. For other lines the worker tries [PP-OCRv6 Tiny Chinese](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx) and [PP-OCRv5 Mobile Korean](https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx), lazily initializing their sessions from same-site cached assets. A replacement needs multiple Han or Hangul characters and a confidence threshold. Scores across recognizers are heuristic, not calibrated language probabilities. Short or fragmented text, mixed scripts on a single line, rare characters, vertical print and low contrast may be wrong. Han characters alone do not uniquely identify Chinese. This is not translation. Rules for company, job title, name and street hints in these scripts supplement the existing field classifier; no CJK training corpus was used.

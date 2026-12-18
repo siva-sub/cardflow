@@ -4,6 +4,59 @@ import { extract, groups, vCards, csv, normalize, phone } from '../src/contacts.
 import { CaptureGate } from '../src/capture.js'
 import { gridQuads, overlaps } from '../src/regions.js'
 
+test('adjacent OCR boxes form one full name, not a fabricated company', () => {
+  for (const text of [
+    'Vijayalakshmi Narayanan',
+    'vijayalakshmi narayanan',
+    'VIJAYALAKSHMI NARAYANAN',
+  ]) {
+    const [first, last] = text.split(' ')
+    const top = { x: 10, y: 40, w: 160, h: 23, text: first }
+    const below = { x: 10, y: 70, w: 130, h: 22, text: last }
+    const role = { x: 10, y: 106, w: 115, h: 16, text: 'Director' }
+    for (const lines of [
+      [top, below, role],
+      [{ ...below, x: 187, y: 39 }, top, role],
+    ]) {
+      const fields = extract(lines)
+      assert.equal(fields.name, text)
+      assert.equal(fields.company, '')
+      assert.equal(fields.title, role.text)
+    }
+  }
+})
+
+test('split names respect brand evidence, conflicting layouts and explicit contact fields', () => {
+  const line = (text, y, x = 30, h = 28) => ({ text, x, y, h, w: 155 })
+  const first = line('Samira', 80)
+  const last = line('D’Souza', 117)
+  const lines = [line('Orbit', 5), first, last, line('samira.dsouza@orbit.example', 210)]
+  const f = extract(lines)
+  assert.equal(f.name, 'Samira D’Souza')
+  assert.equal(f.company, 'Orbit')
+  assert.equal(extract(lines, ['MECARD:N:Lee,Alex;;']).name, 'Alex Lee')
+  assert.equal(
+    extract([first, line('Orbit', 116), line('www.orbit.example', 202)]).company,
+    'Orbit',
+  )
+  for (const other of [
+    line('Orbit', 220),
+    line('Orbit', 116, 285),
+    line('Orbit', 116, 30, 16),
+    line('ORBIT', 116),
+  ]) {
+    assert.notEqual(extract([first, other]).name, 'Samira ' + other.text)
+  }
+  const labelled = extract([line('Name: Samira', 40), line('Orbit', 77)])
+  assert.equal(labelled.name, 'Samira')
+  const unpositioned = [
+    { text: 'Samira' },
+    { text: 'D’Souza' },
+    { text: 'samira.dsouza@orbit.example' },
+  ]
+  assert.equal(extract(unpositioned).name, 'Samira D’Souza')
+})
+
 test('vCard, MECARD and unknown QR contents survive extraction', () => {
   const value =
     'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Singh;Asha;;;\r\nORG:Lane\r\n Studio\r\nTEL;TYPE=WORK:+65 6123 4567\r\nEMAIL:a@TEST.org\r\nEND:VCARD'

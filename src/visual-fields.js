@@ -32,6 +32,21 @@ export function prediction(line, boxes, prior, mode) {
 export function needsLayout(lines, qr, base) {
   if (lines.length < 2 || (base.name && base.title && base.company && (base.phone || base.email)))
     return false
+  // With a split full name, there may be no company printed at all. Don't load
+  // the visual model to reassign a surname if every text box is accounted for.
+  if (base.name && !base.company) {
+    const parts = base.name.split(' ')
+    const words = lines.map((l) => l.text.trim())
+    if (
+      parts.length === 2 &&
+      parts.every((part) => words.includes(part)) &&
+      words.every(
+        (s) =>
+          parts.includes(s) || s === base.title || s === base.email || /^[+(). \d-]{7,}$/.test(s),
+      )
+    )
+      return false
+  }
   const printed = printedName(lines)
   if (printed.identity || printed.name) return false
   if (qr.some((code) => ['vCard', 'MECARD'].includes(qrKind(code)))) return false

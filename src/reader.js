@@ -168,8 +168,13 @@ async function readText(page, engine, mode) {
   const boxes = lineBoxes(output[engine.det.outputNames[0]], scale)
   const crops = boxes.map((b) => crop(page, b)).sort((a, b) => a.width - b.width)
   const lines = []
-  for (let i = 0; i < crops.length; i += 6) {
-    lines.push(...(await recognize(crops.slice(i, i + 6), engine)))
+  // The recognizer pads every row to the widest in its batch. Don't run a
+  // short name or title at the width of a long email address.
+  for (let i = 0; i < crops.length; ) {
+    let end = i + 1
+    while (end < crops.length && end - i < 6 && crops[end].width <= crops[i].width * 1.5) end++
+    lines.push(...(await recognize(crops.slice(i, end), engine)))
+    i = end
   }
   // A missing language resource should not discard readable Latin or QR data.
   let result = lines
@@ -209,6 +214,15 @@ async function recognizePage(page, fixed, mode) {
 }
 
 self.onmessage = async ({ data }) => {
+  if (data.warmup) {
+    // No reply: the next message is a real scan and shares this promise.
+    try {
+      await (models ??= loadModels())
+    } catch {
+      models = undefined // A capture can retry if the cache was still being installed.
+    }
+    return
+  }
   try {
     const bitmap = await createImageBitmap(data.blob ?? data)
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')

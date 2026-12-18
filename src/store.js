@@ -150,6 +150,7 @@ export async function capture(canvas, sid = active().id) {
 export async function importFiles(files, layout, skipped = 0) {
   if (data.importing) return report('Finish adding this batch before choosing more photos.')
   const sid = active().id
+  prepareReader()
   let added = 0
   let documents = 0
   try {
@@ -184,6 +185,23 @@ export async function retry(card, pendingSide = 'front') {
 
 // A new image or OCR pass can invalidate a previous check.
 const recheck = (card) => (card.queue === 'correct' ? 'review' : card.queue)
+// Start WASM while the user frames the first card or a photo is being decoded.
+// Never start inference or change the queue until the crop is saved.
+export function prepareReader() {
+  if (worker) return
+  try {
+    worker = new Worker('./reader.js', { type: 'module' })
+    worker.onerror = () => {
+      worker?.terminate()
+      worker = null
+    }
+    worker.postMessage({ warmup: true })
+  } catch {
+    worker?.terminate()
+    worker = null // The regular scan path handles errors and retries.
+  }
+}
+
 function run(blob, fixed) {
   return new Promise((resolve, reject) => {
     worker ??= new Worker('./reader.js', { type: 'module' })

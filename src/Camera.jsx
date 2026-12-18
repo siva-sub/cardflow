@@ -90,6 +90,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
         return
       }
       stream.current = media
+      store.prepareReader()
       const track = media.getVideoTracks()[0]
       track.onended = () => {
         if (ticket.current === request) stop()

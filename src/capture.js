@@ -250,7 +250,9 @@ export function monitor(video, capture, update, layout, single = false) {
     )
     if (ready.length) snap(ready)
   }
-  timer = setTimeout(tick, 100)
+  // CameraView starts monitoring after play(). Sample the first frame now;
+  // tick already retries if the video or its layout isn't ready yet.
+  tick()
   return {
     snap,
     enable(value) {

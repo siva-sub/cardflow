@@ -194,6 +194,54 @@ export function lineScores(lines) {
     : []
 }
 
+// A surname isn't a company just because the detector put it in a separate box.
+// Re-score a plausible pair as a whole, leaving OCR text and regions unchanged.
+function nameParts(lines, candidates, first, mail) {
+  const word = (c) => !c.company && /^\p{Script=Latin}[\p{Script=Latin}\p{M}’'-]+$/u.test(c.value)
+  if (!first || !word(first)) return []
+  const a = lines[first.index]
+  const local = key(mail)
+  const matches = []
+  for (const next of candidates) {
+    if (Math.abs(first.index - next.index) !== 1 || !word(next)) continue
+    const b = lines[next.index]
+    const paired = local === key(a.text + b.text) || local === key(b.text + a.text)
+    if (!a.w || !b.w || !a.h || !b.h) {
+      if (paired) matches.push([first, next].sort((p, q) => p.index - q.index))
+      continue
+    }
+    const h = Math.max(a.h, b.h)
+    if (Math.min(a.h, b.h) < 0.72 * h) continue
+    const dy = Math.abs(a.y + a.h / 2 - b.y - b.h / 2)
+    const gap = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)
+    const beside = dy < 0.45 * h && gap >= -0.3 * h && gap <= (paired ? 3.5 : 2) * h
+    const aligned = Math.min(Math.abs(a.x - b.x), Math.abs(a.x + a.w / 2 - b.x - b.w / 2)) < 0.8 * h
+    const stacked = aligned && dy >= 0.72 * h && dy <= 1.75 * h
+    if (!beside && !stacked) continue
+    const parts = (beside ? a.x < b.x : a.y < b.y) ? [first, next] : [next, first]
+    if (paired) return parts
+    // Different font treatments or a strong visual brand prediction can mean a logo.
+    const casing = (s) =>
+      s === s.toUpperCase() ? 'caps' : s === s.toLowerCase() ? 'lower' : 'mixed'
+    if (casing(first.value) !== casing(next.value) || first.org > 0.85 || next.org > 0.85)
+      continue
+    const joined = {
+      // Don't let all-caps printing turn both parts into logos. Only the
+      // classifier sees this version; save the original spelling and case.
+      text: parts.map(({ value }) => value[0].toUpperCase() + value.slice(1).toLowerCase()).join(' '),
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      h,
+      w: beside ? a.w + gap + b.w : Math.max(a.w, b.w),
+    }
+    const rest = lines.filter((l) => l !== a && l !== b)
+    const [, org, , person] = lineScores([joined, ...rest])[0] || []
+    if (rest.length && !(person > org && person > 0.4)) continue
+    matches.push(parts)
+  }
+  return matches.length === 1 ? matches[0] : []
+}
+
 // Printed line geometry and email/domain hints help distinguish names from brands.
 export function extract(lines, qr = [], region, fieldScores) {
   const printed = printedName(lines)
@@ -256,11 +304,12 @@ export function extract(lines, qr = [], region, fieldScores) {
       !/^(tel|phone|email|mobile|fax|address|web|contact|www|office)[:.]?$/i.test(value) &&
       tel < 0.65
     ) {
-      candidates.push({ value, h, other, org, name })
+      candidates.push({ value, h, other, org, name, index: i })
     }
   }
   const [mail, domain] = (split(f.email)[0] || '').split('@')
-  const brand = key(domain?.split('.')[0])
+  const host = domain || split(f.website)[0]?.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '')
+  const brand = key(host?.split('.')[0])
   const max = Math.max(1, ...candidates.map((c) => c.h))
   for (const c of candidates) {
     const words = c.value.split(' '),
@@ -277,9 +326,11 @@ export function extract(lines, qr = [], region, fieldScores) {
       (/\d/.test(c.value) || words.length > 6 ? 4 : 0)
   }
   const best = candidates.sort((a, b) => b.score - a.score)[0]
+  const parts = printed.name ? [] : nameParts(lines, candidates, best, mail)
   if (printed.name) f.name = printed.name
+  else if (parts.length) f.name = parts.map((part) => part.value).join(' ')
   else if (best?.score > 0) f.name = best.value
-  const other = candidates.filter((c) => c.value !== f.name)
+  const other = candidates.filter((c) => !parts.includes(c) && c.value !== f.name)
   f.company ||= (
     other.find((c) => c.company) ||
     other.filter((c) => c.other < 0.6).sort((a, b) => b.org - a.org || b.h - a.h)[0]

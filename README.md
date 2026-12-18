@@ -18,12 +18,13 @@ Open [Cardflow](https://app.cardflow.work/) and tap **Try a sample card**. When 
 
 For your own cards:
 
-1. Tap **Start camera** and allow access, or choose **Upload** to use photos you already have.
-2. Lay the cards flat with a small gap between them. Look for **one green outline per card**. Hold still until **Saved** appears, then swap in the next cards. There’s no need to tap the shutter each time.
-3. Tap a scan to check the name, email, phone number and QR data against the image. Correct any mistakes, then tap **Save**.
-4. Tap **Export** to send the batch to your address book, spreadsheet or CRM.
+- On your phone, open the **Scanner** tab, tap **Add photos** and select one or more images from your photo library or files.
+- On your computer, choose **Add photos** or drag and drop one or more image files anywhere on the **Scanner** tab. Close any open dialog first.
+- For paper cards, tap **Start camera** and allow access. Lay the cards flat with a small gap between them. Look for **one green outline per card**. Hold still until **Saved** appears, then swap in the next cards. There’s no need to tap the shutter each time.
 
-Want to see how it handles a busy background? Save [this two-card photo](docs/images/test-cards.png) and open it with **Upload**. You should get two contacts, not the email on the paper underneath.
+Tap a scan to check the name, email, phone number and QR data against the image. Correct any mistakes, then tap **Save**. Tap **Export** to send the batch to your address book, spreadsheet or CRM.
+
+Want to see how it handles a busy background? Save [this two-card photo](docs/images/test-cards.png) and open it with **Add photos**. You should get two contacts, not the email on the paper underneath.
 
 <details>
 <summary>See the two-card example on desktop</summary>
@@ -37,7 +38,7 @@ The screenshots use fictional contacts and a simulated camera feed.
 ## Features
 
 - **Check a batch.** Tap **Check cards** in a session. Compare each photo with the details below it. Swipe right for **Correct**, left for **Review**. Open **Review** to fix the flagged cards one at a time. Use **Correct → Export correct cards** to leave unchecked cards out of an export.
-- **Separate overlapping cards.** Choose **Layout → Overlap**, upload a photo or tap the shutter, then review the individual crops. Select only the crops you want to save. [How the model was trained and tested](SEGMENTATION.md).
+- **Separate overlapping cards.** Choose **Layout → Overlap**, add a photo or tap the shutter, then review the individual crops. Select only the crops you want to save. [How the model was trained and tested](SEGMENTATION.md).
 - **Read tricky layouts.** If a business card is missing details after the first pass, the scanner checks the printed layout with a small on-device YOLO11n model. It helps distinguish a name from a company or job title. [See the comparison](FIELD-DETECTION.md).
 - **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
 - **Correct a field without retyping.** In Review, tap **Pick text**, choose the right line on the photo, select the field it belongs in and tap **Use text**. Check your changes before saving.

@@ -20,15 +20,17 @@ export default [
         id: 'phone-photos',
         title: 'Already have the photos on your phone?',
         body: [
-          '<p>Pick the layout before you tap <strong>Upload</strong> and select several images. Cardflow applies it to every photo you choose. For four separate close-ups, use <strong>One card</strong>. The <strong>Four cards</strong> option divides <em>each image</em> into two rows and two columns.</p>',
-          '<p>For a mix of single cards and groups with gaps, use <strong>Auto detect</strong>. If one card is missing from a group, crop a copy of the photo around it and upload just that copy.</p>',
+          '<p>Choose <strong>Layout</strong> first. Cardflow applies it to every photo in the batch. For four separate close-ups, use <strong>One card</strong>. The <strong>Four cards</strong> option divides <em>each image</em> into two rows and two columns. For a mix of single cards and groups with gaps, use <strong>Auto detect</strong>.</p>',
+          '<p>On your phone, tap <strong>Add photos</strong> and select one or more images from your photo library or files.</p>',
+          '<p>On a computer, choose <strong>Add photos</strong> or drag and drop one or more image files anywhere on the <strong>Scanner</strong> tab. Close any open dialog first.</p>',
+          '<p>If one card is missing from a group, crop a copy of the photo around it and add just that copy.</p>',
         ].join('\n'),
       },
       {
         id: 'overlap',
         title: 'When the cards touch or overlap',
         body: [
-          '<p>If you still have the cards, spread them apart. For a photo you can’t retake, choose <strong>Layout → Overlap</strong> before you upload it. With the camera, this mode turns off automatic capture, so tap the shutter.</p>',
+          '<p>If you still have the cards, spread them apart. For a photo you can’t retake, choose <strong>Layout → Overlap</strong> before you add it. With the camera, this mode turns off automatic capture, so tap the shutter.</p>',
           '<p>In <strong>Review cards</strong>, select only the crops that show one person’s details, then save your selection. An unchecked card won’t appear in the session. If another card covers the last digits of a phone number, no crop can recover them.</p>',
         ].join('\n'),
       },

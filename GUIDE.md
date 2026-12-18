@@ -20,9 +20,16 @@ From 1.5, Cardflow checks at startup, on reconnect and periodically while visibl
 
 ## Scan
 
+To scan saved photos, open the **Scanner** tab. Choose a layout first if you need one. It applies to the whole batch.
+
+- On a phone, tap **Add photos** and select one or more images from your photo library or files.
+- On a computer, choose **Add photos** or drag and drop one or more image files anywhere on the **Scanner** tab. Close any open dialog first.
+
+Use images your browser can open, not PDFs.
+
 1. **How to scan** opens a skippable animated guide. **Try a sample card** reads a fictional card with a real QR code and saves it to the current session. You can delete the sample from Review.
 2. Tap **Start camera** once, allow access, and leave **Auto capture** on. Hold the phone still long enough for the green outline (three or more consistent frames, roughly a third of a second on a fast device). Change cards when **Saved** appears. The OCR queue continues separately and resumes after reload. A screen wake lock is requested if available. Switching apps or tabs stops the camera.
-3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. The layout applies to the camera and to uploaded photos. Choose **Auto detect** again for loose cards. Uploads accept browser-supported images, not PDFs.
+3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. Choose **Auto detect** again for loose cards.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
 
@@ -38,7 +45,7 @@ The lists are saved per session, even offline. Each side of a paired scan shares
 
 ## Overlapping cards
 
-Choose **Layout → Overlap** before starting the camera. Tap the shutter or upload a photo. The scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
+Choose **Layout → Overlap** before you add photos or start the camera. If you’re using the camera, tap the shutter. The scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
 
 The scanner stores each selected crop, not the whole photo. White areas can be parts of the card that were covered. If a name, number or QR code is hidden, move the cards apart and scan again. Switch back to **Layout → Auto detect** for hands-free capture.
 
@@ -68,7 +75,7 @@ Traditional Chinese characters have limited coverage. Japanese, other writing sy
 
 ## QR contacts
 
-Point the camera at a printed vCard or MECARD code, or upload a screenshot. If the code is inside a larger card, the scanner reads both. If you see no outline for a code on its own, fill the frame and choose **One card**.
+Point the camera at a printed vCard or MECARD code, or choose **Add photos** and select a screenshot. If the code is inside a larger card, the scanner reads both. If you see no outline for a code on its own, fill the frame and choose **One card**.
 
 In **Review card**, **Save QR contact (.vcf)** exports just the supported fields from that code. **Export → Phone contacts** includes printed details and your edits as well. Original QR data stays available in Review and the scan archive. A URL is not a vCard: the app never follows it to fetch a contact.
 

@@ -39,7 +39,7 @@ export default [
         id: 'try-it',
         title: 'Try two bilingual cards without using a real contact',
         body: [
-          '<p>Download either fictional card. Leave <strong>Printed text</strong> on Auto, tap <strong>Upload</strong> in Cardflow and select the image.</p>',
+          '<p>Download either fictional card. Leave <strong>Printed text</strong> on Auto, tap <strong>Add photos</strong> in Cardflow and select the image.</p>',
           '<div class="qr-pair"><figure><img width="1420" height="820" src="/guides/examples/chinese-card.png" alt="Lim Xin Yi printed in Chinese and English" loading="lazy"><figcaption><a href="/guides/examples/chinese-card.png" download>Download the Chinese sample</a></figcaption></figure><figure><img width="1420" height="820" src="/guides/examples/korean-card.png" alt="Seo-yeon Park printed in Korean and English" loading="lazy"><figcaption><a href="/guides/examples/korean-card.png" download>Download the Korean sample</a></figcaption></figure></div>',
           '<p>In our offline test with Cardflow 1.6.1 in Chromium, the first scan displayed <span lang="zh-Hans">林欣怡</span> and the second displayed Seo-yeon Park. Both cards had two spellings. Check which one made it into the contact before you search for it later.</p>',
         ].join('\n'),

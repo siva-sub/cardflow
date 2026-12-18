@@ -11,7 +11,7 @@ export default [
         id: 'what-goes-online',
         title: 'What goes online?',
         body: [
-          '<p>In Cardflow, <strong>Upload</strong> opens a file picker. Your browser reads the photo on the device, so you can choose a saved image even in airplane mode.</p>',
+          '<p>In Cardflow, <strong>Add photos</strong> opens a file picker. Your browser reads the photo on the device, so you can choose a saved image even in airplane mode.</p>',
           '<div class="table-scroll" tabindex="0" role="region" aria-label="Network use at each step"><table><caption>From setup to your recruiting database</caption><thead><tr><th scope="col">Step</th><th scope="col">What happens to the data</th></tr></thead><tbody>',
           '<tr><th scope="row">First setup online</th><td>The browser downloads the scanner and its text and QR readers. The host receives request details such as your IP address.</td></tr>',
           '<tr><th scope="row">Offline scan</th><td>The browser saves the card image and contact details on this device. You can review them and download a file offline.</td></tr>',
@@ -26,7 +26,7 @@ export default [
           '<p>Can you still read a card if the venue Wi-Fi drops? We disconnected Chromium after setting up Cardflow 1.6.1 on December 18, 2026. One photo gave us two contacts. Here’s how to check your own device.</p>',
           '<ol><li>While online, download the <a href="https://cardflow.work/guides/scan-business-cards-free/#two-cards">photo of two fictional cards</a> to the device you’ll use at the fair.</li>',
           '<li>Open the scanner. Once you see <strong>Offline ready</strong>, disconnect from the internet and reload the scanner in that browser.</li>',
-          '<li>If <strong>Current session</strong> already contains scans, choose <strong>New session → Start session</strong>. Tap <strong>Upload</strong> and select the saved photo.</li>',
+          '<li>If <strong>Current session</strong> already contains scans, choose <strong>New session → Start session</strong>. Tap <strong>Add photos</strong> and select the saved photo.</li>',
           '<li>Look for Maya Chen and Alex Lee. Tap <strong>Export</strong> in that session to check the count of unique contacts without downloading a file.</li></ol>',
           '<p>If the scanner won’t reopen offline, reconnect and check the status. <strong>Online mode</strong> means you can’t count on offline access yet.</p>',
         ].join('\n'),

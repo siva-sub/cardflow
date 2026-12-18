@@ -253,8 +253,8 @@ export function LayoutPicker({ layout, select, close }) {
             {customActive ? <Check class="selected-mark" /> : <ChevronRight size={18} />}
           </button>
           <p class="layout-help">
-            Overlap uses the shutter or an upload. Hidden details can’t be read. For grids, fit one
-            card per box.
+            For overlapping cards, use the shutter or Add photos. Hidden details can’t be read. For grids,
+            fit one card per box.
           </p>
         </div>
       )}

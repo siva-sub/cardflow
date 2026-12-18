@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import {
   Camera,
-  Upload,
+  ImagePlus,
   SwitchCamera,
   Square,
   Zap,
@@ -16,6 +16,7 @@ import {
 import { GridLines, LayoutButton, LayoutGuide, LayoutPicker } from './LayoutPicker.jsx'
 import { ScannerArt } from './Artwork.jsx'
 import { frame, monitor } from './capture.js'
+import { isPhoto, usePhotoDrop } from './photos.js'
 import { ReviewCrops } from './ReviewCrops.jsx'
 import * as store from './store.js'
 
@@ -27,7 +28,7 @@ const hints = {
   manual: 'Tap the shutter to capture',
 }
 
-export function CameraView({ settings, paused, report, count, pairing, startPair }) {
+export function CameraView({ settings, paused, report, count, pairing, startPair, importing }) {
   const video = useRef(),
     fileInput = useRef(),
     tracker = useRef(),
@@ -41,8 +42,8 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     [choosing, choose] = useState(false)
   const overlap = layout?.overlap
   const [review, setReview] = useState(null)
-  const [expanded, expand] = useState(false),
-    [drag, setDrag] = useState(false)
+  const [expanded, expand] = useState(false)
+  const drag = usePhotoDrop(paused || choosing || review || importing ? null : addPhotos)
   const [torch, setTorch] = useState(null),
     [saved, setSaved] = useState(false)
   const [facing, setFacing] = useState('environment')
@@ -107,7 +108,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
           ? 'Camera access blocked. Allow the camera in your browser settings, then retry.'
           : !navigator.mediaDevices?.getUserMedia
             ? e.message
-            : 'No camera available. Check your camera or upload card images instead.',
+            : 'No camera available. Choose Add photos to scan pictures instead.',
       )
     }
   }
@@ -178,11 +179,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
   function applyLayout(next) {
     choose(false)
     // Keep the active tracker when reselecting a layout so held cards stay suppressed.
-    if (
-      layout?.overlap === next?.overlap &&
-      layout?.rows === next?.rows &&
-      layout?.cols === next?.cols
-    )
+    if (layout?.overlap === next?.overlap && layout?.rows === next?.rows && layout?.cols === next?.cols)
       return
     tracker.current?.stop()
     clearTimeout(feedback.current)
@@ -200,14 +197,17 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
       report('Flash is not supported by this camera.')
     }
   }
-  function upload(files) {
+  function addPhotos(files) {
+    const images = files.filter(isPhoto)
+    if (!images.length) return report('Choose image files, such as JPG or PNG photos.')
+    // Stop a running camera or outstanding permission request before reading the batch.
+    if (active || busy) stop()
     setError('')
     expand(false)
-    setDrag(false)
-    const images = Array.from(files).filter((file) => file.type.startsWith('image/'))
-    if (!images.length) report('Select a JPG, PNG or other supported image.')
-    else if (overlap) setReview(images)
-    else store.importFiles(images, layout)
+    if (overlap) {
+      setReview(images)
+      if (images.length < files.length) report('Skipped non-image files.')
+    } else store.importFiles(images, layout, files.length - images.length)
   }
   function shutter() {
     if (!overlap) return tracker.current?.snap()
@@ -218,33 +218,31 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     <section
       class={`camera ${active ? 'live' : ''} ${expanded ? 'expanded' : ''} ${drag ? 'drag' : ''}`}
       aria-label="Card scanner"
-      onDragOver={(e) => {
-        e.preventDefault()
-        setDrag(true)
-      }}
-      onDragLeave={() => setDrag(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        upload(e.dataTransfer.files)
-      }}
     >
       <video muted playsInline autoPlay ref={video} />
-      {choosing && (
-        <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />
-      )}
+      {choosing && <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />}
       {review && <ReviewCrops files={review} close={() => setReview(null)} />}
       {active && layout && !overlap && <GridLines layout={layout} />}
       <input
         ref={fileInput}
         hidden
         type="file"
+        aria-label="Card photos"
         multiple
         accept="image/*"
         onChange={(e) => {
-          upload(e.target.files)
-          e.target.value = ''
+          const files = Array.from(e.currentTarget.files)
+          e.currentTarget.value = ''
+          if (files.length) addPhotos(files)
         }}
       />
+      {drag && (
+        <div class="photo-overlay" role="status">
+          <ImagePlus size={40} />
+          <strong>Drop photos to scan</strong>
+          <span>{overlap ? 'Review each photo before saving' : 'Add cards to the current session'}</span>
+        </div>
+      )}
       <div class="camera-bar">
         <button
           type="button"
@@ -346,10 +344,11 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
           <div class="inline">
             <button
               class="cam-icon"
-              aria-label="Upload images"
+              aria-label="Add photos"
+              title="Add photos"
               onClick={() => fileInput.current.click()}
             >
-              <Upload />
+              <ImagePlus />
             </button>
             <button class="shutter" aria-label="Capture now" onClick={shutter} />
             <button
@@ -371,9 +370,17 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
               {busy ? <LoaderCircle class="spin" /> : <Camera />}
               {busy ? 'Cancel' : error ? 'Retry camera' : 'Start camera'}
             </button>
-            <button class="btn upload" onClick={() => fileInput.current.click()}>
-              <Upload />
-              Upload<span> images</span>
+            <button
+              class="btn upload"
+              aria-label="Add photos"
+              disabled={!!importing}
+              onClick={() => fileInput.current.click()}
+            >
+              <ImagePlus />
+              <span class="photo-label">
+                Add photos
+                <span class="photo-drop">or drag &amp; drop here</span>
+              </span>
             </button>
           </div>
           <button class="pair-start" onClick={startPair}>

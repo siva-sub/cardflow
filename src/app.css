@@ -369,17 +369,28 @@ p {
   mask-image: linear-gradient(transparent, #000 24%, #000 72%, transparent);
   z-index: -1;
 }
-.camera.drag:after {
+.photo-overlay {
   position: absolute;
-  inset: 5px;
-  border: 2px dashed #7cc8ff;
-  content: '';
+  z-index: 4;
+  inset: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: #d5e6ff;
+  font-size: 14px;
+  border: 2px dashed #90c9ff;
+  border-radius: 15px;
+  background: #10284bec;
   pointer-events: none;
-  border-radius: 19px;
-  background: #679fff1f;
 }
-.camera.drag > * {
-  pointer-events: none;
+.photo-overlay strong {
+  color: white;
+  margin-top: 6px;
+  font-size: 23px;
+  letter-spacing: -0.6px;
 }
 .camera-bar {
   display: flex;
@@ -389,8 +400,7 @@ p {
   z-index: 2;
 }
 .cam-icon,
-.auto,
-.btn.upload {
+.auto {
   border: 1px solid #ffffff28;
   background: #ffffff0e;
   color: white;
@@ -404,8 +414,7 @@ p {
   font-size: 13px;
 }
 .cam-icon:hover,
-.auto:hover,
-.btn.upload:hover:not(:disabled) {
+.auto:hover {
   background: #ffffff23;
   border-color: #ffffff40;
 }
@@ -528,13 +537,46 @@ p {
   width: 21px;
   height: 21px;
 }
-.btn.upload span {
-  margin-left: -6px;
+.controls .btn.upload {
+  background: #f1f6ff;
+  border: 1px solid #c3d7ff;
+  color: #1644b0;
 }
-.drop-hint {
-  color: #a8b6d0;
-  font-size: 13px;
-  font-weight: 400;
+.controls .btn.upload:hover:not(:disabled) {
+  background: #fff;
+  color: #123a9b;
+}
+.controls .btn.upload:disabled {
+  opacity: 0.65;
+}
+.photo-drop {
+  display: none;
+}
+@media (min-width: 591px) {
+  .controls .btn {
+    min-height: 58px;
+  }
+  .controls .btn.upload {
+    background: #203b64;
+    color: white;
+    border: 1.5px dashed #99bdff;
+    gap: 13px;
+  }
+  .controls .btn.upload:hover:not(:disabled) {
+    background: #2d4e80;
+    color: white;
+  }
+  .photo-label {
+    text-align: left;
+    line-height: 1.25;
+  }
+  .photo-drop {
+    display: block;
+    margin-top: 2px;
+    color: #d3e4ff;
+    font-size: 12.5px;
+    font-weight: 475;
+  }
 }
 .camera-error {
   gap: 20px;
@@ -1066,6 +1108,7 @@ pre {
   border-color: transparent;
 }
 .toast {
+  pointer-events: none;
   position: fixed;
   bottom: 26px;
   left: 50%;
@@ -1298,10 +1341,6 @@ pre {
     min-height: 46px;
     padding: 0 17px;
   }
-  .btn.upload span,
-  .drop-hint {
-    display: none;
-  }
   .controls .inline {
     gap: 11px;
   }
@@ -1312,6 +1351,11 @@ pre {
   .guide {
     max-width: 79%;
     width: 79%;
+  }
+  .camera:not(.live) .guide {
+    width: auto;
+    height: calc(100% - 24px);
+    max-height: 43vw;
   }
   .guide b {
     border-width: 2.5px 0 0 2.5px;
@@ -1421,7 +1465,12 @@ pre {
     font-size: 25px;
   }
   .controls .btn {
-    padding: 0 12px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  .controls .inline {
+    gap: 8px;
   }
   .tools {
     gap: 2px;
@@ -1654,9 +1703,6 @@ pre {
 .status:not(.ready) {
   max-width: 160px;
   white-space: normal;
-}
-.upload span {
-  white-space: pre;
 }
 .current .tag {
   flex-shrink: 0;

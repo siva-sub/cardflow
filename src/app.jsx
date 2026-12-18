@@ -93,12 +93,12 @@ function CardRow({ card, open, duplicate }) {
   )
 }
 
-function ExportButton({ cards, open, text = 'Export' }) {
+function ExportButton({ cards, open, text = 'Export', importing }) {
   const pending = cards.filter((c) => c.pending).length
   return (
     <button
       class="btn primary"
-      disabled={!cards.length || !!pending}
+      disabled={!cards.length || !!pending || !!importing}
       onClick={() => open({ export: cards })}
     >
       {pending ? (
@@ -116,7 +116,7 @@ function ExportButton({ cards, open, text = 'Export' }) {
   )
 }
 
-function CurrentSession({ current, cards, open, matches, report }) {
+function CurrentSession({ current, cards, open, matches, report, importing }) {
   const [busy, setBusy] = useState(false)
   async function sample() {
     setBusy(true)
@@ -166,17 +166,17 @@ function CurrentSession({ current, cards, open, matches, report }) {
             <br />
             for review and export.
           </p>
-          <button class="link sample" disabled={busy} onClick={sample}>
+          <button class="link sample" disabled={busy || !!importing} onClick={sample}>
             <Picture size={17} /> Try a sample card
           </button>
         </div>
       )}
       <div class="panel-actions">
-        <button class="btn" onClick={() => open({ create: true })}>
+        <button class="btn" disabled={!!importing} onClick={() => open({ create: true })}>
           <Plus />
           New session
         </button>
-        <ExportButton cards={cards} open={open} />
+        <ExportButton cards={cards} open={open} importing={importing} />
       </div>
     </aside>
   )
@@ -359,7 +359,7 @@ function App() {
   useEffect(() => {
     if (modal?.install && !installer.kind) close()
   }, [modal, installer.kind])
-  const { cards, sessions, settings } = data
+  const { cards, sessions, settings, importing } = data
   const current = sessions.find((s) => !s.end)
   const batch = cards.filter((c) => c.sid === current?.id)
   const contacts = useMemo(
@@ -436,8 +436,8 @@ function App() {
                 <h1>Card scanner</h1>
                 <p>
                   {settings.auto
-                    ? 'Place one or more cards in view to capture them automatically.'
-                    : 'Position your cards in view, then tap the shutter to capture.'}{' '}
+                    ? 'Add photos or hold cards in view for automatic capture.'
+                    : 'Add photos or use the camera and tap the shutter.'}{' '}
                   <button class="link tour-link" onClick={() => open({ tips: true })}>
                     How to scan
                   </button>
@@ -456,12 +456,14 @@ function App() {
                 settings={settings}
                 paused={!!modal}
                 report={report}
+                importing={importing}
                 count={batch.length}
                 pairing={!!modal?.pair}
                 startPair={() => open({ pair: true })}
               />
               <CurrentSession
                 current={current}
+                importing={importing}
                 cards={batch}
                 open={open}
                 matches={matches}
@@ -563,9 +565,9 @@ function App() {
           </div>
         </Dialog>
       )}
-      {toast && (
+      {(importing || toast) && (
         <div class="toast" role="status">
-          {toast}
+          {importing ? `Adding photo ${importing.index} of ${importing.total}…` : toast}
         </div>
       )}
     </>

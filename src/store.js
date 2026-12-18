@@ -42,10 +42,13 @@ export async function init(update, message) {
   report = message
   const open = indexedDB.open(key, 1)
   open.onupgradeneeded = () => {
-    for (const name of ['cards', 'sessions', 'images', 'settings']) open.result.createObjectStore(name)
+    for (const name of ['cards', 'sessions', 'images', 'settings'])
+      open.result.createObjectStore(name)
   }
   db = await request(open)
-  const [cards, sessions, settings] = await Promise.all(['cards', 'sessions', 'settings'].map(readAll))
+  const [cards, sessions, settings] = await Promise.all(
+    ['cards', 'sessions', 'settings'].map(readAll),
+  )
   publish({
     cards: cards.map(refreshIdentity).sort((a, b) => b.time - a.time),
     sessions: sessions.sort((a, b) => b.time - a.time),
@@ -142,19 +145,37 @@ export async function capture(canvas, sid = active().id) {
   processNext()
   return card.id
 }
-export async function importFiles(files, layout) {
+// Decode one photo at a time. Save each crop before starting the next photo,
+// so large selections do not retain a gallery of decoded bitmaps in memory.
+export async function importFiles(files, layout, skipped = 0) {
+  if (data.importing) return report('Finish adding this batch before choosing more photos.')
   const sid = active().id
-  for (const file of files) {
-    try {
-      const crops = await fromFile(file, layout)
-      if (!crops.length)
-        report('This looks like a document. Crop closer or choose Card layout to split a sheet.')
-      for (const c of crops) await capture(c, sid)
-    } catch (e) {
-      console.error(e)
-      report('Could not save this image. Check its format and device storage.')
+  let added = 0
+  let documents = 0
+  try {
+    for (const [index, file] of files.entries()) {
+      publish({ importing: { index: index + 1, total: files.length } })
+      try {
+        const crops = await fromFile(file, layout)
+        if (!crops.length) documents++
+        for (const c of crops) {
+          await capture(c, sid)
+          added++
+        }
+      } catch {
+        skipped++
+      }
     }
+  } finally {
+    publish({ importing: null })
   }
+  if (!added && documents && !skipped)
+    return report('This looks like a document. Crop closer or choose Card layout to split a sheet.')
+  if (!added) return report('Could not add photos. Try a JPG or PNG and check device storage.')
+  const summary = `Added ${added} ${added === 1 ? 'card' : 'cards'}`
+  const missed = skipped + documents
+  if (missed) report(`${summary}. Skipped ${missed} ${missed === 1 ? 'file' : 'files'}.`)
+  else if (files.length > 1) report(`${summary} from ${files.length} photos.`)
 }
 export async function retry(card, pendingSide = 'front') {
   await save({ ...card, queue: recheck(card), pending: true, pendingSide })

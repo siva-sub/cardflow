@@ -63,7 +63,7 @@ export default {
       id: 'scanning',
       title: 'What else can I scan?',
       body: [
-        '<ul><li><strong>A stack of cards.</strong> Use the camera or choose several photos. Leave a gap between cards, or try <a href="/guides/bulk-scan-business-cards/#overlap">Overlap mode</a> for a photo you can’t retake.</li>',
+        '<ul><li><strong>A stack of cards.</strong> Use the camera or tap <strong>Add photos</strong> to select several images at once. Leave a gap between cards, or try <a href="/guides/bulk-scan-business-cards/#overlap">Overlap mode</a> for a photo you can’t retake.</li>',
         '<li><strong>One card with two sides.</strong> Choose <strong>Front &amp; back</strong> for a name on the front and an address on the back. You can also add a back to a saved scan.</li>',
         '<li><strong>Bilingual name cards.</strong> Optical character recognition (OCR) reads printed Latin text, Simplified Chinese and Korean. <a href="/guides/chinese-korean-business-card-scanner/">Check both spellings</a> before saving the name.</li></ul>',
         '<p>For a long batch, open <strong>Check cards</strong>. Swipe right for <strong>Correct</strong> and left for <strong>Review</strong>. Use <strong>Pick text</strong> when the right words landed in the wrong field.</p>',

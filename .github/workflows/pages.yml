@@ -36,6 +36,7 @@ jobs:
           node tests/photo-export.js
           node tests/updates.js
           node tests/install.js
+          node tests/photos.js
           node tests/sort.js
           node tests/website.js
           npm run test:guides

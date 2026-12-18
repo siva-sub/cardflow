@@ -4,7 +4,7 @@ import { Check, ArrowRight, FileDown, QrCode, ScanLine } from 'lucide-preact'
 const steps = [
   [
     'Show your cards',
-    'Start the camera and allow access. Lay cards flat in good light. Leave a gap and keep every edge visible. Sideways cards are rotated automatically.',
+    'Choose Add photos to select one or more pictures. On a computer, you can also drag photos onto the Scanner tab. For a live scan, start the camera and keep all four edges in view.',
     'Cards close together? Tap Layout and choose the picture that matches them. Fit one card in each box.',
   ],
   [

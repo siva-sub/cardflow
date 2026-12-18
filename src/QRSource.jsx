@@ -3,7 +3,7 @@ import { Copy, FileDown, QrCode } from 'lucide-preact'
 import { normalize, parseCode, qrKind, vCards } from './contacts.js'
 import { download, fileStem } from './outputs.js'
 
-export function QRSource({ text, index, count, region }) {
+export function QRSource({ text, index, count, region, collapsed = false }) {
   const [message, setMessage] = useState('')
   const kind = qrKind(text)
   const contact = kind === 'vCard' || kind === 'MECARD'
@@ -22,7 +22,7 @@ export function QRSource({ text, index, count, region }) {
     download(data, 'text/vcard', `${fileStem(fields.name || fields.company || 'contact')}-qr.vcf`)
   }
   return (
-    <details class="qr-source" open={index === 0}>
+    <details class="qr-source" open={!collapsed && index === 0}>
       <summary>
         <QrCode size={16} /> QR · {kind}
         {count > 1 && ` ${index + 1}`}

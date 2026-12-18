@@ -1,9 +1,20 @@
 import { useEffect, useState, useRef } from 'preact/hooks'
 import { getCountries, getCountryCallingCode } from 'libphonenumber-js/min'
-import { X, Check, Trash2, RefreshCw, Download, Info, ShieldCheck, Scan } from 'lucide-preact'
+import {
+  X,
+  Check,
+  Trash2,
+  RefreshCw,
+  Download,
+  Share,
+  SquarePlus,
+  WifiOff,
+  Info,
+  ShieldCheck,
+  Scan,
+} from 'lucide-preact'
 import { Crop } from './Crop.jsx'
 import { PickText } from './PickText.jsx'
-import { Tour } from './Tour.jsx'
 import { QRSource } from './QRSource.jsx'
 import { labels, scriptNames } from './contacts.js'
 import { withEdits, sideKey } from './sides.js'
@@ -78,7 +89,7 @@ export function SessionName({ session, close, done }) {
   )
 }
 
-export function Settings({ close, settings, updates }) {
+export function Settings({ close, settings, updates, installer, showInstall }) {
   const { offline, status, available, check } = updates
   const names = new Intl.DisplayNames(['en'], { type: 'region' })
   const countries = getCountries()
@@ -154,6 +165,19 @@ export function Settings({ close, settings, updates }) {
             </p>
           </div>
         </div>
+        {installer.kind && !available && (
+          <button class="btn" onClick={showInstall}>
+            {installer.kind === 'apple' ? (
+              <>
+                <Share /> Add to Home Screen
+              </>
+            ) : (
+              <>
+                <Download /> Install Cardflow
+              </>
+            )}
+          </button>
+        )}
         <div class="update-info">
           <div class="pair">
             <strong>Cardflow {APP_VERSION}</strong>
@@ -184,40 +208,96 @@ export function Settings({ close, settings, updates }) {
   )
 }
 
-export function Instructions({ install, close }) {
+export function InstallCardflow({ installer, close }) {
+  const apple = installer.kind === 'apple'
+  function later() {
+    installer.dismiss()
+    close()
+  }
   return (
-    <Dialog title={install ? 'Install Cardflow' : 'How to scan'} close={close}>
-      {install ? (
-        <div class="stack">
-          <p>Open Cardflow from your home screen and scan without a connection after setup.</p>
+    <Dialog title={apple ? 'Add to Home Screen' : 'Install Cardflow'} close={later}>
+      <div class="stack install-sheet">
+        <div class="install-intro">
+          <img src="./mark.svg" alt="" width="54" height="54" />
           <div>
-            <strong>iPhone or iPad</strong>
-            <p>Open in Safari, tap Share, then Add to Home Screen and Add.</p>
-          </div>
-          <div>
-            <strong>Android</strong>
-            <p>In Chrome, open the ⋮ menu and tap Add to Home screen or Install app.</p>
-          </div>
-          <div>
-            <strong>Desktop</strong>
-            <p>Use the install icon in the address bar of Chrome or Edge, if available.</p>
-          </div>
-          <div class="notice">
-            <Info />
-            <p>
-              Open the installed app online until it shows Offline ready. On some phones the installed app
-              has separate storage, so install before your first batch.
-            </p>
+            <strong>Scan cards offline</strong>
+            <p>Open Cardflow directly from your device. Your cards stay on this device.</p>
           </div>
         </div>
-      ) : (
-        <Tour close={close} />
-      )}
+        {apple ? (
+          <>
+            <ol class="install-steps">
+              <li>
+                <Share />{' '}
+                <span>
+                  Open Cardflow in Safari and tap <strong>Share</strong>.
+                </span>
+              </li>
+              <li>
+                <SquarePlus />{' '}
+                <span>
+                  Choose <strong>Add to Home Screen</strong>. Scroll down if needed.
+                </span>
+              </li>
+              <li>
+                <Check />{' '}
+                <span>
+                  Keep <strong>Open as Web App</strong> on if shown, then tap <strong>Add</strong>.
+                </span>
+              </li>
+            </ol>
+            <p class="small">
+              The Home Screen app can have separate storage. Export existing scans first, then open the
+              app online once.
+            </p>
+            <button
+              class="btn primary"
+              onClick={() => {
+                installer.done()
+                close()
+              }}
+            >
+              Already added
+            </button>
+          </>
+        ) : (
+          <>
+            <div class="instruction">
+              <WifiOff />
+              <div>
+                <strong>No connection needed after setup</strong>
+                <p>Open the app online once and wait for “Offline ready”.</p>
+              </div>
+            </div>
+            <div class="instruction">
+              <ShieldCheck />
+              <div>
+                <strong>Private by default</strong>
+                <p>Scans and exports run locally, without an account.</p>
+              </div>
+            </div>
+            <button
+              class="btn primary"
+              onClick={() => {
+                installer.install()
+                close()
+              }}
+            >
+              <Download /> Install Cardflow
+            </button>
+          </>
+        )}
+        <button class="link" onClick={later}>
+          Not now
+        </button>
+      </div>
     </Dialog>
   )
 }
 
-export function Review({ card, close, showExport, report, addBack }) {
+export function Review({ card, close, showExport, report, addBack, saveLabel = 'Save', onSaved }) {
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
   const [side, selectSide] = useState('front')
   const source = card[side] || card
   const [picking, pick] = useState(false)
@@ -246,9 +326,19 @@ export function Review({ card, close, showExport, report, addBack }) {
     }
   }, [card.id, side])
   const save = async (exporting) => {
-    const next = draft()
-    await store.save(next)
+    if (saving) return
+    setSaving(true)
+    setSaveError(false)
+    const next = !exporting && card.queue === 'review' ? { ...draft(), queue: 'correct' } : draft()
+    try {
+      await store.save(next)
+    } catch {
+      setSaving(false)
+      setSaveError(true)
+      return
+    }
     if (exporting) showExport([next])
+    else if (onSaved) onSaved()
     else {
       close()
       report('Contact saved')
@@ -275,7 +365,8 @@ export function Review({ card, close, showExport, report, addBack }) {
       </Dialog>
     )
   return (
-    <Dialog title="Review card" close={close} wide>
+    <Dialog title="Review card" close={() => !saving && close()} wide>
+      {card.queue === 'review' && <div class="review-queue-note">Saving moves this card to Correct.</div>}
       <div class="review">
         <div class="source">
           {card.back && (
@@ -321,6 +412,7 @@ export function Review({ card, close, showExport, report, addBack }) {
               text={text}
               index={i}
               count={source.qr.length}
+              collapsed={!!onSaved}
               region={store.snapshot().settings.region}
             />
           ))}
@@ -408,6 +500,7 @@ export function Review({ card, close, showExport, report, addBack }) {
           })}
         </div>
       </div>
+      {saveError && <p role="alert">Could not save. Check your device storage and try again.</p>}
       <div class="actions sticky">
         {confirm ? (
           <>
@@ -428,16 +521,25 @@ export function Review({ card, close, showExport, report, addBack }) {
           </>
         ) : (
           <>
-            <button class="icon red push" aria-label="Delete card" onClick={() => setConfirm(true)}>
-              <Trash2 />
-            </button>
-            <button class="btn" onClick={() => save(true)}>
-              <Download />
-              Export
-            </button>
-            <button class="btn primary" onClick={() => save(false)}>
+            {!onSaved && (
+              <>
+                <button class="icon red push" aria-label="Delete card" onClick={() => setConfirm(true)}>
+                  <Trash2 />
+                </button>
+                <button class="btn" disabled={saving} onClick={() => save(true)}>
+                  <Download />
+                  Export
+                </button>
+              </>
+            )}
+            {onSaved && (
+              <button class="btn" disabled={saving} onClick={close}>
+                Cancel
+              </button>
+            )}
+            <button class="btn primary" disabled={saving} onClick={() => save(false)}>
               <Check />
-              Save
+              {saving ? 'Saving…' : saveLabel}
             </button>
           </>
         )}

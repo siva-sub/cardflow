@@ -42,13 +42,10 @@ export async function init(update, message) {
   report = message
   const open = indexedDB.open(key, 1)
   open.onupgradeneeded = () => {
-    for (const name of ['cards', 'sessions', 'images', 'settings'])
-      open.result.createObjectStore(name)
+    for (const name of ['cards', 'sessions', 'images', 'settings']) open.result.createObjectStore(name)
   }
   db = await request(open)
-  const [cards, sessions, settings] = await Promise.all(
-    ['cards', 'sessions', 'settings'].map(readAll),
-  )
+  const [cards, sessions, settings] = await Promise.all(['cards', 'sessions', 'settings'].map(readAll))
   publish({
     cards: cards.map(refreshIdentity).sort((a, b) => b.time - a.time),
     sessions: sessions.sort((a, b) => b.time - a.time),
@@ -111,6 +108,23 @@ export async function remove(cards, session) {
   if (!active()) await newSession()
 }
 
+// Merge only the sorting decision, never a stale copy of an edited scan.
+export async function sortCard(card, queue) {
+  let next
+  await commit(['cards'], (store) => {
+    const cards = store('cards')
+    const op = cards.get(card.id)
+    op.onsuccess = () => {
+      const stored = op.result
+      if (!stored || stored.pending || stored.queue !== card.queue) return
+      next = { ...stored, queue }
+      cards.put(next, card.id)
+    }
+  })
+  if (!next) throw new Error('Card changed')
+  publish({ cards: data.cards.map((c) => (c.id === card.id ? next : c)) })
+}
+
 export async function save(card) {
   await commit(['cards'], (store) => store('cards').put(card, card.id))
   publish({ cards: data.cards.map((c) => (c.id === card.id ? card : c)) })
@@ -143,9 +157,12 @@ export async function importFiles(files, layout) {
   }
 }
 export async function retry(card, pendingSide = 'front') {
-  await save({ ...card, pending: true, pendingSide })
+  await save({ ...card, queue: recheck(card), pending: true, pendingSide })
   processNext()
 }
+
+// A new image or OCR pass can invalidate a previous check.
+const recheck = (card) => (card.queue === 'correct' ? 'review' : card.queue)
 function run(blob, fixed) {
   return new Promise((resolve, reject) => {
     worker ??= new Worker('./reader.js', { type: 'module' })
@@ -224,7 +241,7 @@ async function replaceImage(card, blob, key) {
 export async function adjust(card, canvas, side = 'front') {
   const { blob, thumb } = await photo(canvas)
   const change = { thumb, fixed: true, correctedDegrees: 0, raw: '', qr: [], lines: [] }
-  const next = { ...card, pending: true, pendingSide: side }
+  const next = { ...card, queue: recheck(card), pending: true, pendingSide: side }
   if (side === 'back') next.back = { ...card.back, ...change }
   else if (card.front) next.front = { ...card.front, ...change }
   else Object.assign(next, change)
@@ -245,6 +262,7 @@ export async function saveBoth(front, back, existing) {
   if (existing && !data.cards.some((c) => c.id === card.id)) throw new Error('Card removed')
   const next = {
     ...card,
+    queue: recheck(card),
     front: frontOf(card),
     back: { thumb: back.thumb, raw: '', qr: [] },
     pending: true,
@@ -263,6 +281,7 @@ export async function saveBoth(front, back, existing) {
 
 export async function removeBack(card) {
   const next = withSides(card, card.front, undefined, data.settings.region)
+  next.queue = recheck(card)
   await commit(['cards', 'images'], (store) => {
     store('cards').put(next, card.id)
     store('images').delete(sideKey(card.id, 'back'))

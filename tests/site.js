@@ -31,7 +31,8 @@ export async function site(run, asset = (file) => readFile(`dist/${file}`)) {
   let browser
   try {
     browser = await chromium.launch()
-    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 920 } })
+    const page = await context.newPage()
     const base = `http://127.0.0.1:${server.address().port}/cards/`
     const errors = []
     page.on('pageerror', (e) => {

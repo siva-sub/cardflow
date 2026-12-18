@@ -25,7 +25,10 @@ import {
 } from 'lucide-preact'
 import { CameraView } from './Camera.jsx'
 import { PairScan } from './PairScan.jsx'
-import { Dialog, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
+import { Dialog, InstallCardflow, Review, SessionName, Settings } from './Dialogs.jsx'
+import { Tour } from './Tour.jsx'
+import { SortActions, SortCards } from './SortCards.jsx'
+import { useInstall } from './install.js'
 import { Export } from './Exports.jsx'
 import { useUpdates } from './updates.js'
 import { EmptyArt } from './Artwork.jsx'
@@ -48,7 +51,6 @@ const subtitle = (f) =>
   'Review details'
 const when = (time) => new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
 
 function CardRow({ card, open, duplicate }) {
   const contactQR = card.qr.map(qrKind).find((kind) => kind === 'vCard' || kind === 'MECARD')
@@ -59,7 +61,15 @@ function CardRow({ card, open, duplicate }) {
       <div>
         <strong>{card.pending ? 'Reading card…' : titleOf(card.fields)}</strong>
         <span>
-          {card.pending ? 'Processing on device' : needsReview ? 'Check details' : subtitle(card.fields)}
+          {card.pending
+            ? 'Processing on device'
+            : card.queue === 'review'
+              ? 'Needs review'
+              : card.queue === 'correct'
+                ? 'Correct · ' + (card.fields.company || card.fields.email || 'Checked')
+                : needsReview
+                  ? 'Check details'
+                  : subtitle(card.fields)}
         </span>
       </div>
       {card.pending ? (
@@ -140,6 +150,7 @@ function CurrentSession({ current, cards, open, matches, report }) {
           {current.name}
         </button>
       )}
+      <SortActions cards={cards} open={open} session={current} />
       {cards.length ? (
         <div class="session-list">
           {cards.map((c) => (
@@ -284,6 +295,7 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
                 <Trash2 size={18} />
               </button>
             </div>
+            <SortActions cards={batch} open={open} session={selected} />
             {batch.length ? (
               batch.map((c) => <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />)
             ) : (
@@ -319,8 +331,8 @@ function App() {
     [tab, setTab] = useState('Scanner')
   const [modal, open] = useState(null),
     [toast, setToast] = useState('')
-  const [prompt, setPrompt] = useState(null),
-    [installed, setInstalled] = useState(standalone())
+  const installer = useInstall(report)
+  const showInstall = () => open({ install: true })
   const [blocked, setBlocked] = useState(false)
   const updates = useUpdates()
   const { offline, available } = updates
@@ -339,26 +351,14 @@ function App() {
     window.scrollTo(0, 0)
   }
   useEffect(() => {
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault()
-      setPrompt(e)
-    })
-    window.addEventListener('appinstalled', () => {
-      setInstalled(true)
-      setPrompt(null)
-      report('App installed')
-    })
     store.init(update, report).catch((e) => {
       console.error(e)
       setBlocked(true)
     })
   }, [])
-  async function install() {
-    if (prompt) {
-      await prompt.prompt()
-      setPrompt(null)
-    } else open({ install: true })
-  }
+  useEffect(() => {
+    if (modal?.install && !installer.kind) close()
+  }, [modal, installer.kind])
   const { cards, sessions, settings } = data
   const current = sessions.find((s) => !s.end)
   const batch = cards.filter((c) => c.sid === current?.id)
@@ -395,8 +395,8 @@ function App() {
             ))}
           </nav>
           <div class="tools">
-            {!installed && (
-              <button class="btn install" onClick={install}>
+            {installer.promote && !available && (
+              <button class="btn install" onClick={showInstall}>
                 <Download />
                 Install app
               </button>
@@ -483,8 +483,13 @@ function App() {
           <Library key={tab} {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }} />
         )}
       </main>
-      {modal?.settings && <Settings {...{ settings, close, updates }} />}
-      {(modal?.install || modal?.tips) && <Instructions install={modal.install} close={close} />}
+      {modal?.settings && <Settings {...{ settings, close, updates, installer, showInstall }} />}
+      {modal?.install && installer.kind && <InstallCardflow installer={installer} close={close} />}
+      {modal?.tips && (
+        <Dialog title="How to scan" close={close}>
+          <Tour close={close} />
+        </Dialog>
+      )}
       {(modal?.rename || modal?.create) && (
         <SessionName
           session={modal.rename}
@@ -493,6 +498,14 @@ function App() {
             if (modal.create) navigate('Scanner')
             else close()
           }}
+        />
+      )}
+      {modal?.sort && (
+        <SortCards
+          cards={cards.filter((c) => c.sid === modal.sort)}
+          initial={modal.view}
+          {...{ close, report, showExport }}
+          addBack={(card) => open({ pair: true, original: card })}
         />
       )}
       {modal?.card && (

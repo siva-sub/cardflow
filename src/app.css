@@ -224,6 +224,40 @@ nav button[aria-current]:after {
   width: 17px;
   height: 17px;
 }
+.install-intro,
+.install-steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.install-intro {
+  background: #f0f5ff;
+  padding: 15px;
+  border-radius: 14px;
+}
+.install-sheet .link {
+  min-height: 40px;
+  margin: -10px 0;
+}
+.install-sheet .instruction p,
+.install-intro p {
+  font-size: 13px;
+}
+.install-steps {
+  margin: 0;
+  padding: 0 3px;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.install-steps li + li {
+  margin-top: 15px;
+}
+.install-sheet .instruction svg,
+.install-steps svg {
+  flex: 0 0 23px;
+  color: var(--blue);
+}
 .inline {
   gap: 12px;
 }

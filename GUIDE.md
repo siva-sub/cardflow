@@ -10,7 +10,7 @@ For a quick start, see the [project overview](README.md) or [open Cardflow](http
 
 ### Install on a phone
 
-Open the hosted URL directly in a current browser, not an embedded chat preview. On Android, use **Install app** or the Chrome menu. On iPhone, use Safari → Share → Add to Home Screen. Open the installed copy online once and wait for **Offline ready**. iOS may give the installed copy a separate data store. Install before collecting cards.
+Open the hosted URL directly in a current browser, not an embedded chat preview. On Android, tap **Install app** when offered, or use the Chrome menu. **Not now** hides the header invitation for 30 days. On iPhone, use Safari → Share → Add to Home Screen. In **Settings**, tap **Add to Home Screen** for instructions or **Already added** to hide them in Safari. Open the installed copy online once and wait for **Offline ready**. iOS may give the installed copy a separate data store. Install before collecting cards.
 
 ### Update an existing installation
 
@@ -25,6 +25,16 @@ From 1.5, Cardflow checks at startup, on reconnect and periodically while visibl
 3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. The layout applies to the camera and to uploaded photos. Choose **Auto detect** again for loose cards. Uploads accept browser-supported images, not PDFs.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
+
+## Check a batch
+
+Tap **Check cards** in the current session or open a saved session. Each scan starts in **To check**. Compare the photo with the name, company, email and other fields. Zoom in for small print or choose **Show back** on a two-sided scan.
+
+- **Swipe right → Correct** when the details match.
+- **Swipe left → Review** when anything is wrong, missing or uncertain. Neither direction deletes a scan. You can use the buttons instead of swiping. **Undo** reverses the last decision while checking.
+- Tap a card in **Review** to edit it. **Save & next** marks it correct and opens the next card. **Cancel** keeps it in Review. Tap an item in **Correct** to send it back for another look.
+
+The lists are saved per session, even offline. Each side of a paired scan shares one decision. **Export correct cards** includes only confirmed scans. The usual session **Export** still covers the entire batch.
 
 ## Overlapping cards
 

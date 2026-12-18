@@ -35,6 +35,7 @@ The screenshots use fictional contacts and a simulated camera feed.
 
 ## Features
 
+- **Check a batch.** Tap **Check cards** in a session. Compare each photo with the details below it. Swipe right for **Correct**, left for **Review**. Open **Review** to fix the flagged cards one at a time. Use **Correct → Export correct cards** to leave unchecked cards out of an export.
 - **Separate overlapping cards.** Choose **Layout → Overlap**, upload a photo or tap the shutter, then review the individual crops. Select only the crops you want to save. [How the model was trained and tested](SEGMENTATION.md).
 - **Read tricky layouts.** If a business card is missing details after the first pass, the scanner checks the printed layout with a small on-device YOLO11n model. It helps distinguish a name from a company or job title. [See the comparison](FIELD-DETECTION.md).
 - **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
@@ -87,8 +88,8 @@ For a single contact, **Contact QR & print** turns the reviewed details into a s
 
 Open [the scanner](https://siva-sub.github.io/cardflow/) in your regular browser, not inside a messaging app.
 
-- **Android:** Tap **Install app** or use Chrome’s menu.
-- **iPhone or iPad:** In Safari, tap **Share → Add to Home Screen**.
+- **Android or desktop:** Tap **Install app** when your browser offers it. If you choose **Not now**, the header button stays hidden for 30 days. You can still install from **Settings** when your browser allows it, or use the browser menu.
+- **iPhone or iPad:** In Safari, tap **Share → Add to Home Screen → Add**. In Cardflow, **Settings → Add to Home Screen** shows the steps. Safari can’t always tell that you’ve installed the app, so choose **Already added** to hide this help.
 
 Open the installed app online once and wait for **Offline ready**. After that you can scan and export without a connection. Install before your first batch: some phones keep installed apps and browser tabs in separate storage.
 

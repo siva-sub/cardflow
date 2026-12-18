@@ -70,7 +70,7 @@ function Comparison({ card }) {
         })}
       </dl>
       {!!card.qr.length && (
-        <details onPointerDown={(e) => e.stopPropagation()}>
+        <details>
           <summary>{card.qr.map(qrKind).join(' · ')} · Show QR data</summary>
           <pre>{card.qr.join('\n')}</pre>
         </details>
@@ -79,11 +79,15 @@ function Comparison({ card }) {
   )
 }
 
+const pose = (x) => `translate3d(${x}px,0,0) rotate(${Math.max(-13, Math.min(13, x / 24))}deg)`
+
 function SwipeCard({ card, busy, decide }) {
   const [back, flip] = useState(false),
     [large, zoom] = useState(false)
   const [photo, setPhoto] = useState()
   const [dx, move] = useState(0)
+  const [leaving, setLeaving] = useState(null)
+  const suppressTap = useRef(false)
   const drag = useRef(null)
   const element = useRef()
   useEffect(() => {
@@ -108,29 +112,40 @@ function SwipeCard({ card, busy, decide }) {
       if (url) URL.revokeObjectURL(url)
     }
   }, [key])
-  function choose(queue) {
-    if (busy) return
+  function choose(queue, offset = 0) {
+    if (busy || leaving) return
     drag.current = null
     const el = element.current
     const direction = queue === correct ? 1 : -1
-    const exit = matchMedia('(prefers-reduced-motion: reduce)').matches
+    // A quick flick may finish before the last pointermove was painted.
+    // Continue from the release point rather than jumping back to the centre.
+    move(offset)
+    setLeaving(queue)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const end = direction * Math.max(el.clientWidth * 1.22, Math.abs(offset) + 80)
+    const exit = reduced
       ? null
       : el.animate?.(
           [
-            { transform: `translateX(${dx}px) rotate(${dx / 25}deg)` },
-            { transform: `translateX(${direction * 110}%) rotate(${direction * 10}deg)`, opacity: 0 },
+            { transform: pose(offset), opacity: 1 },
+            { transform: pose(end), opacity: 0.15 },
           ],
-          { duration: 165, easing: 'ease-in', fill: 'forwards' },
+          { duration: 240, easing: 'cubic-bezier(.28,.05,.5,1)', fill: 'forwards' },
         )
     decide(card, queue, exit).finally(() => {
       exit?.cancel()
+      setLeaving(null)
       move(0)
     })
   }
   function start(e) {
-    if (busy || large || !e.isPrimary || e.button !== 0) return
+    if (busy || leaving || !e.isPrimary || e.button !== 0) return
+    suppressTap.current = false
+    if (large) return
     drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    // Keep taps on the actual control. Capture through release even outside the sheet.
+    const capture = e.target.closest('button, summary') || e.currentTarget
+    capture.setPointerCapture(e.pointerId)
   }
   function delta(e) {
     if (!drag.current || drag.current.id !== e.pointerId) return 0
@@ -142,10 +157,12 @@ function SwipeCard({ card, busy, decide }) {
     if (drag.current?.id !== e.pointerId) return
     const x = delta(e)
     drag.current = null
+    if (Math.abs(x) > 8) suppressTap.current = true
     if (e.type === 'pointerup' && Math.abs(x) >= Math.min(94, e.currentTarget.clientWidth * 0.24))
-      choose(x > 0 ? correct : needsReview)
+      choose(x > 0 ? correct : needsReview, x)
     else move(0)
   }
+  const decision = leaving || (Math.abs(dx) > 14 ? (dx > 0 ? correct : needsReview) : null)
   const src = photo?.key === key ? photo.url : back ? card.back.thumb : card.thumb
   return (
     <div
@@ -158,7 +175,13 @@ function SwipeCard({ card, busy, decide }) {
         }
       }}
     >
-      <div class="deck-stage">
+      <div class="deck-stage" data-direction={decision}>
+        {decision && (
+          <div class="swipe-result" aria-hidden="true">
+            {decision === correct ? <CircleCheck /> : <Inbox />}
+            {decision === correct ? 'Correct' : 'Review'}
+          </div>
+        )}
         <div
           class="swipe-card"
           ref={element}
@@ -167,15 +190,24 @@ function SwipeCard({ card, busy, decide }) {
           role="group"
           aria-label={name(card)}
           tabIndex={0}
+          onClickCapture={(e) => {
+            if (suppressTap.current && e.detail !== 0) {
+              e.preventDefault()
+              e.stopPropagation()
+            }
+          }}
           onPointerDown={start}
           onPointerMove={(e) => {
-            if (drag.current?.id === e.pointerId) move(delta(e))
+            if (drag.current?.id !== e.pointerId) return
+            const x = delta(e)
+            if (Math.abs(x) > 8) suppressTap.current = true
+            move(x)
           }}
           onPointerUp={end}
           onPointerCancel={end}
           onLostPointerCapture={end}
           style={{
-            transform: `translateX(${dx}px) rotate(${dx / 25}deg)`,
+            transform: pose(dx),
             transition: dx ? 'none' : undefined,
           }}
         >
@@ -183,7 +215,7 @@ function SwipeCard({ card, busy, decide }) {
             <div class={large ? 'zoom-area enlarged' : 'zoom-area'}>
               <img draggable={false} alt={back ? 'Back of card' : 'Front of card'} src={src} />
             </div>
-            <div class="check-tools" onPointerDown={(e) => e.stopPropagation()}>
+            <div class="check-tools">
               {card.back && (
                 <button
                   class="deck-flip"
@@ -202,9 +234,9 @@ function SwipeCard({ card, busy, decide }) {
             </div>
           </div>
           <Comparison card={card} />
-          {Math.abs(dx) > 14 && (
-            <strong class={dx > 0 ? 'swipe-stamp yes' : 'swipe-stamp'} aria-hidden="true">
-              {dx > 0 ? 'Correct' : 'Review'}
+          {decision && (
+            <strong class={decision === correct ? 'swipe-stamp yes' : 'swipe-stamp'} aria-hidden="true">
+              {decision === correct ? 'Correct' : 'Review'}
             </strong>
           )}
         </div>
@@ -266,7 +298,8 @@ export function SortCards({ cards, initial, close, report, showExport, addBack }
     setBusy(true)
     fail(false)
     try {
-      if (animation) await animation.finished
+      // A cancelled visual effect must not discard a completed decision.
+      if (animation?.finished) await animation.finished.catch(() => {})
       await sortCard(card, queue)
       if (!queue) {
         top.current = card.id

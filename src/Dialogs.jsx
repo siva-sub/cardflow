@@ -23,6 +23,7 @@ import * as store from './store.js'
 
 export function Dialog({ title, close, children, wide }) {
   const ref = useRef()
+  const backdrop = useRef(null)
   useEffect(() => {
     const el = ref.current
     el.showModal()
@@ -37,8 +38,22 @@ export function Dialog({ title, close, children, wide }) {
         event.preventDefault()
         close()
       }}
+      // A drag ending on the backdrop can synthesize a click on the dialog.
+      // Dismiss only a tap that also started on the backdrop.
+      onPointerDownCapture={(e) => {
+        backdrop.current =
+          e.target === ref.current && e.isPrimary && e.button === 0
+            ? { x: e.clientX, y: e.clientY }
+            : null
+      }}
+      onPointerCancelCapture={() => {
+        backdrop.current = null
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        const start = backdrop.current
+        backdrop.current = null
+        if (start && e.target === ref.current && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8)
+          close()
       }}
     >
       <div class="sheet">

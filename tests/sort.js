@@ -41,24 +41,83 @@ await site(async (page, url) => {
   await button('Check cards').click()
   await active.waitFor()
   assert.ok(await sort.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  // Observe actual Web Animations keyframes without substituting fake timers or callbacks.
+  await sort.evaluate((el) => {
+    window.checker = el
+    window.exits = []
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      if (this.hasAttribute('data-swipe-card')) {
+        const frames = animation.effect.getKeyframes()
+        window.exits.push(frames.map((f) => new DOMMatrix(f.transform).m41))
+      }
+      return animation
+    }
+  })
+  const sameDialog = async () => assert.ok(await sort.evaluate((el) => el.open && el === window.checker))
+  const outside = async (target, x, touch = false) => {
+    const before = await id()
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    const from = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    if (touch) {
+      const client = await page.context().newCDPSession(page)
+      const send = (type, at) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints: at == null ? [] : [{ x: at, y }] })
+      await send('touchStart', from)
+      await send('touchMove', (from + x) / 2)
+      await send('touchMove', x)
+      await send('touchEnd')
+      await client.detach()
+    } else {
+      await page.mouse.move(from, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y, { steps: 10 })
+      await page.mouse.up()
+    }
+    await card(before).waitFor({ state: 'detached' })
+    await sameDialog()
+    return before
+  }
+  // Dragging the backdrop itself is not a request to dismiss the sheet.
+  await page.mouse.move(2, 160)
+  await page.mouse.down()
+  await page.mouse.move(2, 300)
+  await page.mouse.up()
+  await sameDialog()
   const first = await drag(12)
-  assert.equal(await drag(-130), first)
+  assert.equal(await outside(active.locator('summary'), 2), first)
   await button('Review').click()
   await queue.first().waitFor()
   assert.equal(await queue.count(), 1)
   await button('To check').click()
-  const second = await drag(130)
+  const second = await outside(active.locator('.check-image'), 358, true)
+  const exits = await page.evaluate(() => window.exits)
+  assert.equal(exits.length, 2)
+  const [[a, b], [c, d]] = exits
+  assert.ok(b < a && a < 0 && d > c && c > 0, JSON.stringify(exits))
   const third = await id()
   assert.equal(new Set([first, second, third]).size, 3)
   await button('Undo').click()
   await card(second).waitFor()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('Needs review').click()
   await card(third).waitFor()
+  assert.equal(await page.evaluate(() => window.exits.length), 2)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await button('Undo').click()
   await card(second).waitFor()
   await button('Mark correct').click()
   await card(third).waitFor()
-  await drag(130)
+  await outside(active.locator('summary'), 358, true)
+  await sort.getByText('All checked', { exact: true }).waitFor()
+  await sameDialog()
+  // A deliberate tap outside still works.
+  await page.mouse.click(2, 200)
+  await sort.waitFor({ state: 'detached' })
+  await button('Check cards').click()
   await button('Correct').click()
   const move = button('Move to review')
   await move.nth(1).waitFor()

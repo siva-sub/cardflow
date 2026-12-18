@@ -896,6 +896,24 @@ dialog[open] {
   background: var(--soft);
   padding: 14px;
 }
+.app-update {
+  margin-bottom: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.app-update div {
+  flex: 1 1 210px;
+}
+.app-update .btn {
+  margin-left: auto;
+}
+.update-info .link {
+  padding-block: 9px;
+}
+.update-info .pair {
+  gap: 4px 16px;
+  flex-wrap: wrap;
+}
 .actions {
   justify-content: flex-end;
   gap: 10px;

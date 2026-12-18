@@ -1,9 +1,15 @@
 Cardflow model and data credits
 
-Cardflow 1.3.0 · Copyright 2026 Cardflow contributors.
-The application and its modified YOLO field detector are distributed under the GNU Affero General Public License version 3, without warranty. See licenses.txt.
-Source code, model state, training and build instructions: https://github.com/siva-sub/cardflow/tree/v1.3.0
+Cardflow 1.5.0 · Copyright 2026 Cardflow contributors.
+The application and its modified YOLO field and segmentation models are distributed under the GNU Affero General Public License version 3, without warranty. See licenses.txt.
+Source, trainable model states and build instructions: https://github.com/siva-sub/cardflow/tree/v1.5.0
+Cardflow project: https://github.com/siva-sub/cardflow
 Third-party libraries, fonts, OCR models and datasets retain their own licenses.
+
+Visible card masks: YOLO11n-seg, Ultralytics, AGPL-3.0.
+https://github.com/ultralytics/ultralytics/tree/v8.4.33
+https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt
+Modified for Cardflow: fine-tuned on synthetic business cards with visible-area labels, exported to fixed 384px ONNX and packed using per-channel 8-bit convolution weights.
 
 Business-card layout: YOLO11n, Ultralytics, AGPL-3.0.
 https://github.com/ultralytics/ultralytics/tree/v8.4.33

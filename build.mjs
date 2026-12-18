@@ -5,10 +5,12 @@ import sharp from 'sharp'
 import QRCode from 'qrcode'
 
 const serve = process.argv.includes('--serve')
+const { version: release } = JSON.parse(await readFile('package.json', 'utf8'))
 await mkdir('dist', { recursive: true })
 await cp('public', 'dist', { recursive: true })
 await cp('models/paddle', 'dist', { recursive: true })
 await copyFile('models/fields/fields.onnx', 'dist/fields.onnx')
+await copyFile('models/segments/cards.onnx', 'dist/cards.onnx')
 const ort = 'node_modules/onnxruntime-web/dist/'
 for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
   await copyFile(ort + file, `dist/${file}`)
@@ -27,6 +29,7 @@ const licenses = [
   '@fontsource-variable/dm-sans',
   '@quannqit/doc-scanner',
   'libphonenumber-js',
+  'fflate',
 ]
 const notices = [
   'LICENSE',
@@ -75,7 +78,12 @@ await sharp(Buffer.from(svg))
   .toFile('dist/sample.png')
 
 const options = {
-  entryPoints: { app: 'src/app.jsx', detector: 'src/detector.js', reader: 'src/reader.js' },
+  entryPoints: {
+    app: 'src/app.jsx',
+    detector: 'src/detector.js',
+    reader: 'src/reader.js',
+    segment: 'src/segment.js',
+  },
   outdir: 'dist',
   bundle: true,
   format: 'esm',
@@ -84,7 +92,7 @@ const options = {
   jsx: 'automatic',
   jsxImportSource: 'preact',
   minify: !serve,
-  define: { DEV: String(serve) },
+  define: { DEV: String(serve), APP_VERSION: JSON.stringify(release) },
   logLevel: 'info',
 }
 if (serve) {
@@ -98,5 +106,20 @@ if (serve) {
   for (const file of files) hash.update(file).update(await readFile('dist/' + file))
   const sw = await readFile('src/sw.js', 'utf8')
   const version = hash.update(sw).digest('hex').slice(0, 16)
-  await writeFile('dist/sw.js', `const ASSETS = ${JSON.stringify(files)}, VERSION = '${version}'\n` + sw)
+  const index = await readFile('dist/index.html', 'utf8')
+  await writeFile(
+    'dist/index.html',
+    index.replace('<head>', `<head>\n  <meta name="cardflow-build" content="${version}">`),
+  )
+  const digests = []
+  for (const file of files) {
+    digests.push(
+      'sha256-' +
+        createHash('sha256')
+          .update(await readFile('dist/' + file))
+          .digest('base64'),
+    )
+  }
+  const config = `const ASSETS = ${JSON.stringify(files)}, VERSION = '${version}', RELEASE = '${release}', DIGESTS = ${JSON.stringify(digests)}\n`
+  await writeFile('dist/sw.js', config + sw)
 }

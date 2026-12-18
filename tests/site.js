@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 
-export async function site(run) {
+export async function site(run, asset = (file) => readFile(`dist/${file}`)) {
   await mkdir('test-results', { recursive: true })
   const types = {
     '.mjs': 'text/javascript',
@@ -19,7 +19,7 @@ export async function site(run) {
     if (!/^\/cards\/[a-zA-Z0-9.\-_%]*$/.test(req.url)) return res.writeHead(404).end()
     const file = req.url.slice(7) || 'index.html'
     try {
-      const data = await readFile(`dist/${file}`)
+      const data = await asset(file)
       res
         .writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' })
         .end(data)

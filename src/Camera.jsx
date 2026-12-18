@@ -15,7 +15,8 @@ import {
 } from 'lucide-preact'
 import { GridLines, LayoutButton, LayoutGuide, LayoutPicker } from './LayoutPicker.jsx'
 import { ScannerArt } from './Artwork.jsx'
-import { monitor } from './capture.js'
+import { frame, monitor } from './capture.js'
+import { ReviewCrops } from './ReviewCrops.jsx'
 import * as store from './store.js'
 
 const hints = {
@@ -38,6 +39,8 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     [error, setError] = useState('')
   const [layout, setLayout] = useState(null),
     [choosing, choose] = useState(false)
+  const overlap = layout?.overlap
+  const [review, setReview] = useState(null)
   const [expanded, expand] = useState(false),
     [drag, setDrag] = useState(false)
   const [torch, setTorch] = useState(null),
@@ -130,7 +133,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     }
   }, [pairing])
   useEffect(() => {
-    if (!active) return
+    if (!active || overlap) return
     let wake,
       disposed = false
     navigator.wakeLock
@@ -165,6 +168,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     return () => {
       disposed = true
       scanner.stop()
+      if (tracker.current === scanner) tracker.current = null
       wake?.release()
     }
   }, [active, layout])
@@ -174,7 +178,12 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
   function applyLayout(next) {
     choose(false)
     // Keep the active tracker when reselecting a layout so held cards stay suppressed.
-    if (layout?.rows === next?.rows && layout?.cols === next?.cols) return
+    if (
+      layout?.overlap === next?.overlap &&
+      layout?.rows === next?.rows &&
+      layout?.cols === next?.cols
+    )
+      return
     tracker.current?.stop()
     clearTimeout(feedback.current)
     setSaved(false)
@@ -197,7 +206,13 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     setDrag(false)
     const images = Array.from(files).filter((file) => file.type.startsWith('image/'))
     if (!images.length) report('Select a JPG, PNG or other supported image.')
+    else if (overlap) setReview(images)
     else store.importFiles(images, layout)
+  }
+  function shutter() {
+    if (!overlap) return tracker.current?.snap()
+    if (!video.current?.videoWidth || !video.current.clientWidth) return
+    setReview([frame(video.current, 2800)])
   }
   return (
     <section
@@ -217,7 +232,8 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
       {choosing && (
         <LayoutPicker layout={layout} select={applyLayout} close={() => choose(false)} />
       )}
-      {active && layout && <GridLines layout={layout} />}
+      {review && <ReviewCrops files={review} close={() => setReview(null)} />}
+      {active && layout && !overlap && <GridLines layout={layout} />}
       <input
         ref={fileInput}
         hidden
@@ -235,12 +251,19 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
           class="auto"
           role="switch"
           aria-label="Auto capture"
-          aria-checked={settings.auto}
+          disabled={overlap}
+          aria-checked={!overlap && settings.auto}
           onClick={() => store.settings({ auto: !settings.auto })}
         >
           <span class="toggle" />
           <span>
-            Auto<span class="auto-label"> capture</span>
+            {overlap ? (
+              'Manual'
+            ) : (
+              <>
+                Auto<span class="auto-label"> capture</span>
+              </>
+            )}
           </span>
         </button>
         <div class="inline">
@@ -305,14 +328,16 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
         <div class="controls live-controls">
           <div class="hint" role="status">
             {saved && <Check size={16} />}
-            {saved
-              ? 'Saved'
-              : hint === 'search' && layout
-                ? layout.rows * layout.cols === 1
-                  ? 'Fill the frame with one card'
-                  : 'One card per box'
-                : hints[hint]}
-            {layout
+            {overlap
+              ? 'Tap the shutter to review cards'
+              : saved
+                ? 'Saved'
+                : hint === 'search' && layout
+                  ? layout.rows * layout.cols === 1
+                    ? 'Fill the frame with one card'
+                    : 'One card per box'
+                  : hints[hint]}
+            {layout && !overlap
               ? layout.rows * layout.cols > 1 &&
                 ` · ${outline?.length || 0}/${layout.rows * layout.cols} boxes`
               : outline?.length > 1 && ` · ${outline.length} detected`}
@@ -326,11 +351,7 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
             >
               <Upload />
             </button>
-            <button
-              class="shutter"
-              aria-label="Capture now"
-              onClick={() => tracker.current?.snap()}
-            />
+            <button class="shutter" aria-label="Capture now" onClick={shutter} />
             <button
               class="cam-icon"
               aria-label="Stop camera"

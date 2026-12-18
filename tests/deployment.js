@@ -40,6 +40,8 @@ async function verify(page, url) {
     'rec.onnx',
     'orient.onnx',
     'fields.onnx',
+    'segment.js',
+    'cards.onnx',
     'zh.onnx',
     'ko.onnx',
     'zxing_reader.wasm',

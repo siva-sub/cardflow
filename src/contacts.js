@@ -417,6 +417,9 @@ export function csvRows(rows) {
   return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
 }
 export function csv(list, sessions) {
+  return csvRows(contactRows(list, sessions))
+}
+export function contactRows(list, sessions) {
   const rows = [
     [...Object.values(labels), 'QR data', 'Sessions', 'Scanned at (UTC)', 'Source count'],
   ]
@@ -429,5 +432,5 @@ export function csv(list, sessions) {
       String(members.length),
     ])
   }
-  return csvRows(rows)
+  return rows
 }

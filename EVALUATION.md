@@ -48,6 +48,8 @@ python3 tests/pack-scripts.py
 
 ## Integration tests
 
+See [the segmentation benchmark](SEGMENTATION.md) for visible-area crops and the separate **Layout → Overlap** mode. The field detector only interprets text within an existing crop.
+
 Playwright Chromium with real ONNX/ZXing WASM, a simulated video stream and a nested `/cards/` path. Tested an offline reload and new offline OCR, two separate cards on a text document containing a decoy email, rejection of the bare document, in-place replacements, repeated-frame suppression, grid mode, edits, history, three export formats and viewport widths from 320 to 1440 pixels. A portrait 1440×2560 stream was tested at a 390-pixel viewport. Detector tests include flat, angled, 2×2 and document scenes at both camera and upload scales. Synthetic rotation tests cover 0°, 90°, 180°, 270°, +7°, −9° and a projective trapezoid, checking name, email and QR. This is not testing on physical iOS or Android hardware. Camera autofocus, glare, busy backgrounds and memory pressure vary by device.
 
 ## Reproduce local training (optional)

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  Layers,
   LayoutGrid,
   Minus,
   Plus,
@@ -63,7 +64,7 @@ function MiniCards({ layout: { rows, cols } }) {
 }
 
 export function LayoutButton({ layout, open }) {
-  const title = presetFor(layout)?.title
+  const title = layout?.overlap ? 'Overlap' : presetFor(layout)?.title
   return (
     <button
       class={`cam-icon layout-button${layout ? ' fixed-layout' : ''}`}
@@ -72,7 +73,9 @@ export function LayoutButton({ layout, open }) {
       title={layout ? `Card layout: ${title || countLabel(layout)}` : 'Card layout: Auto detect'}
       onClick={open}
     >
-      {layout ? (
+      {layout?.overlap ? (
+        <Layers />
+      ) : layout ? (
         <svg
           aria-hidden="true"
           class="layout-symbol"
@@ -99,6 +102,13 @@ export function LayoutButton({ layout, open }) {
 }
 
 export function LayoutGuide({ layout }) {
+  if (layout.overlap)
+    return (
+      <div class="layout-guide">
+        <Layers size={52} />
+        <span>Overlapping cards · Review before saving</span>
+      </div>
+    )
   return (
     <div class="layout-guide">
       <MiniCards layout={layout} />
@@ -156,9 +166,9 @@ function Stepper({ axis, value, change }) {
 }
 
 export function LayoutPicker({ layout, select, close }) {
-  const customActive = !!layout && !presetFor(layout)
+  const customActive = !!layout && !layout.overlap && !presetFor(layout)
   const [custom, showCustom] = useState(false)
-  const [draft, edit] = useState(layout || { rows: 3, cols: 2 })
+  const [draft, edit] = useState(layout?.rows ? layout : { rows: 3, cols: 2 })
   const customButton = useRef(),
     backButton = useRef()
   function switchView(next) {
@@ -190,14 +200,22 @@ export function LayoutPicker({ layout, select, close }) {
         </div>
       ) : (
         <div class="layout-picker">
-          <p>Tap the layout that matches your cards.</p>
-          <button class="layout-row" aria-pressed={!layout} onClick={() => select(null)}>
-            <ScanLine />
-            <span>
-              Auto detect<small>Best for cards with gaps</small>
-            </span>
-            {!layout && <Check class="selected-mark" />}
-          </button>
+          <div class="layout-presets layout-modes">
+            <button aria-pressed={!layout} onClick={() => select(null)}>
+              <ScanLine />
+              <span>
+                Auto detect<small>Cards with gaps</small>
+              </span>
+              {!layout && <Check class="selected-mark" />}
+            </button>
+            <button aria-pressed={!!layout?.overlap} onClick={() => select({ overlap: true })}>
+              <Layers />
+              <span>
+                Overlap<small>Review each crop</small>
+              </span>
+              {layout?.overlap && <Check class="selected-mark" />}
+            </button>
+          </div>
           <div class="layout-presets">
             {presets.map((p) => {
               const selected = presetFor(layout) === p
@@ -235,7 +253,8 @@ export function LayoutPicker({ layout, select, close }) {
             {customActive ? <Check class="selected-mark" /> : <ChevronRight size={18} />}
           </button>
           <p class="layout-help">
-            For a grid, fit one card in each box. This works with the camera and uploaded photos.
+            Overlap uses the shutter or an upload. Hidden details can’t be read. For grids, fit one
+            card per box.
           </p>
         </div>
       )}

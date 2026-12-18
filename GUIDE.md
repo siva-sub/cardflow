@@ -12,6 +12,12 @@ For a quick start, see the [project overview](README.md) or [open Cardflow](http
 
 Open the hosted URL directly in a current browser, not an embedded chat preview. On Android, use **Install app** or the Chrome menu. On iPhone, use Safari → Share → Add to Home Screen. Open the installed copy online once and wait for **Offline ready**. iOS may give the installed copy a separate data store. Install before collecting cards.
 
+### Update an existing installation
+
+Open the same installed app or browser profile online. Versions before 1.5 have no update banner: give the browser time to fetch the new build, then close and reopen Cardflow or reload the tab. Check the version in **Settings**. Do not clear site data to force an upgrade. That deletes scans.
+
+From 1.5, Cardflow checks at startup, on reconnect and periodically while visible. **Settings → Check for updates** runs a check on demand. You can finish any open work before tapping **Reload now**. The browser downloads the new version in the background and uses the previous one if a file fails verification. If the connection drops, reconnect and try again.
+
 ## Scan
 
 1. **How to scan** opens a skippable animated guide. **Try a sample card** reads a fictional card with a real QR code and saves it to the current session. You can delete the sample from Review.
@@ -19,6 +25,12 @@ Open the hosted URL directly in a current browser, not an embedded chat preview.
 3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. The layout applies to the camera and to uploaded photos. Choose **Auto detect** again for loose cards. Uploads accept browser-supported images, not PDFs.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
+
+## Overlapping cards
+
+Choose **Layout → Overlap** before starting the camera. Tap the shutter or upload a photo. The scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
+
+The scanner stores each selected crop, not the whole photo. White areas can be parts of the card that were covered. If a name, number or QR code is hidden, move the cards apart and scan again. Switch back to **Layout → Auto detect** for hands-free capture.
 
 ## Two-sided cards
 
@@ -60,6 +72,7 @@ Use the pencil to name a batch and **New session** to start the next one. Sessio
 | --- | --- | --- |
 | VCF | Phone or desktop address book | vCard 3.0, one per grouped contact; UTF-8 folded lines |
 | CSV | Spreadsheet or CRM | Contact fields, QR payloads, sessions and timestamps; formula-like values, including `+` phone numbers, have a protective apostrophe |
+| CSV with photos | Keep a spreadsheet alongside card images | A ZIP containing `contacts.csv`, saved JPEGs and an offline `index.html` gallery. Extract it first and keep the `photos` folder next to the other files. |
 | Follow-up tracker | Sales or event follow-up | One CSV row per contact, including notes and blank columns for owner, next step, date and status |
 | Email list | Contact people who opted in | Copy unique addresses for Bcc or save them one per line as TXT. Nothing is sent automatically. |
 | Printable directory | Team handoff or contact sheet | Use the system print dialog to print or save as PDF where available. Optional QR codes share the displayed contact details, not notes, raw text or scans. |
@@ -91,7 +104,7 @@ node tests/deployment.js https://siva-sub.github.io/cardflow/  # test the public
 
 The deployment check uses a fresh Chromium profile and fictional contacts. It verifies the manifest and offline cache, disconnects the browser, scans the sample and two cards on a printed page, exports a JSON archive and checks the saved contacts after reload. Supply your own Pages URL with its trailing slash to test a fork.
 
-Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. Close old tabs to let an update activate. The site is about 22 MB uncompressed, primarily the ONNX Runtime binary. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The compressed Chinese and Korean weights together add 4.89 MB plus their dictionaries. Model files, QR runtime, icons and font are all packaged locally.
+Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 28 MB uncompressed, primarily the ONNX Runtime binary. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The compressed Chinese and Korean weights together add 4.89 MB plus their dictionaries. Model files, QR runtime, icons and font are all packaged locally.
 
 ## Model & validation
 

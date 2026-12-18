@@ -54,9 +54,7 @@ export function SessionName({ session, close, done }) {
   return (
     <Dialog title={session ? 'Rename session' : 'New session'} close={close}>
       <form onSubmit={submit}>
-        {!session && (
-          <p>Your current scans will stay in Sessions. You can resume them at any time.</p>
-        )}
+        {!session && <p>Your current scans will stay in Sessions. You can resume them at any time.</p>}
         <label>
           Session name
           <input
@@ -80,7 +78,8 @@ export function SessionName({ session, close, done }) {
   )
 }
 
-export function Settings({ close, settings, offline }) {
+export function Settings({ close, settings, updates }) {
+  const { offline, status, available, check } = updates
   const names = new Intl.DisplayNames(['en'], { type: 'region' })
   const countries = getCountries()
     .map((c) => [c, names.of(c)])
@@ -116,8 +115,8 @@ export function Settings({ close, settings, offline }) {
           </select>
         </label>
         <p class="small">
-          Auto checks each line separately. For best results, use horizontal print. Chinese coverage
-          is mainly Simplified.
+          Auto checks each line separately. For best results, use horizontal print. Chinese coverage is
+          mainly Simplified.
         </p>
         <label class="pair">
           Visual field detection
@@ -128,15 +127,11 @@ export function Settings({ close, settings, offline }) {
           />
         </label>
         <p class="small">
-          Use the on-device layout model for incomplete business cards. Turn it off for faster
-          scanning.
+          Use the on-device layout model for incomplete business cards. Turn it off for faster scanning.
         </p>
         <label>
           Default country for local numbers
-          <select
-            value={settings.region}
-            onChange={(e) => store.settings({ region: e.target.value })}
-          >
+          <select value={settings.region} onChange={(e) => store.settings({ region: e.target.value })}>
             <option value="">Keep local numbers as printed</option>
             {countries.map(([c, name]) => (
               <option key={c} value={c}>
@@ -146,18 +141,37 @@ export function Settings({ close, settings, offline }) {
           </select>
         </label>
         <p class="small">
-          Used to format numbers without a country code and match contacts. Numbers with a country
-          code are kept international.
+          Used to format numbers without a country code and match contacts. Numbers with a country code
+          are kept international.
         </p>
         <div class="notice">
           <ShieldCheck />
           <div>
             <strong>{offline}</strong>
             <p>
-              All text and QR recognition runs on this device, even offline after setup. Clearing
-              site data also deletes your saved cards.
+              All text and QR recognition runs on this device, even offline after setup. Clearing site
+              data also deletes your saved cards.
             </p>
           </div>
+        </div>
+        <div class="update-info">
+          <div class="pair">
+            <strong>Cardflow {APP_VERSION}</strong>
+            {available ? (
+              <button class="link" onClick={() => location.reload()}>
+                Reload now
+              </button>
+            ) : (
+              check && (
+                <button class="link" onClick={check}>
+                  Check for updates
+                </button>
+              )
+            )}
+          </div>
+          <p role="status" class="small">
+            {available ? `Version ${available} is ready. Reload to use it.` : status}
+          </p>
         </div>
         <a href="https://github.com/siva-sub/cardflow" target="_blank" rel="noreferrer">
           Cardflow source code · AGPL-3.0
@@ -191,8 +205,8 @@ export function Instructions({ install, close }) {
           <div class="notice">
             <Info />
             <p>
-              Open the installed app online until it shows Offline ready. On some phones the
-              installed app has separate storage, so install before your first batch.
+              Open the installed app online until it shows Offline ready. On some phones the installed app
+              has separate storage, so install before your first batch.
             </p>
           </div>
         </div>
@@ -359,9 +373,7 @@ export function Review({ card, close, showExport, report, addBack }) {
               <ShieldCheck size={19} />
               <div>
                 <strong>Check the printed name</strong>
-                <p>
-                  This looks like an ID. The scan log and archive can include sensitive details.
-                </p>
+                <p>This looks like an ID. The scan log and archive can include sensitive details.</p>
                 {printed.name && printed.name !== fields.name && (
                   <button
                     class="link printed-name"

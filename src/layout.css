@@ -67,6 +67,44 @@
   max-width: 78%;
   height: 48px;
 }
+.layout-modes button > svg:first-child {
+  color: var(--blue);
+  width: 24px;
+  height: 24px;
+}
+.mask-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.mask-grid button {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: #f4f6fa;
+  border: 2px solid var(--line);
+  color: var(--muted);
+  border-radius: 16px;
+  font-weight: 650;
+  min-width: 0;
+}
+.mask-grid button[aria-pressed='true'] {
+  background: #eff5ff;
+  color: #204fc4;
+  border-color: var(--blue);
+}
+.mask-grid span {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+.mask-grid img {
+  width: 100%;
+  max-height: min(265px, 29vh);
+  object-fit: contain;
+}
 .layout-picker button[aria-pressed='true'] {
   border-color: var(--blue);
   color: #204fc4;

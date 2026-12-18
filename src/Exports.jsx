@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Contact,
   FileSpreadsheet,
+  FileImage,
   FileJson,
   ListChecks,
   Mail,
@@ -19,6 +20,7 @@ import { Dialog } from './Dialogs.jsx'
 import { csv, groups, vCards } from './contacts.js'
 import { download, fileStem, recipients, followUp, publicVCard, scanLog, archive } from './outputs.js'
 import { imageFor } from './store.js'
+import { photoBundle } from './photo-bundle.js'
 import './exports.css'
 
 const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
@@ -130,8 +132,8 @@ function Directory({ list, title }) {
         <input type="checkbox" checked={codes} onChange={(e) => toggle(e.currentTarget.checked)} />
       </label>
       <p class="small">
-        {codes ? 'Scan a code to import the details shown. ' : ''}Private notes, raw scans and original
-        QR data are left out.
+        {codes ? 'Scan a code to import the details shown. ' : ''}Private notes, raw scans and original QR
+        data are left out.
       </p>
       <button class="btn primary print-button" onClick={() => window.print()}>
         <Printer />
@@ -160,12 +162,17 @@ export function Export({ cards, data, close }) {
   const filename = `cardflow-${fileStem(title)}-${new Date().toISOString().slice(0, 10)}`
   const missing = list.filter(({ fields: f }) => !f.email && !f.phone).length
   const directory = list.length === 1 ? 'Contact QR & print' : 'Printable directory'
+  const photos = 'CSV with photos'
+  const photoCount = cards.reduce((n, card) => n + (card.back ? 2 : 1), 0)
   async function save(kind) {
+    if (loading) return
     busy(true)
     fail(false)
     try {
       if (kind === 'contacts') download(vCards(list), 'text/vcard', `${filename}.vcf`)
       if (kind === 'csv') download(csv(list, sessions), 'text/csv', `${filename}-contacts.csv`)
+      if (kind === 'photos')
+        download(await photoBundle(list, sessions, imageFor), 'application/zip', `${filename}-photos.zip`)
       if (kind === 'follow') download(followUp(list, sessions), 'text/csv', `${filename}-follow-up.csv`)
       if (kind === 'log') download(scanLog(list, sessions), 'text/csv', `${filename}-scans.csv`)
       if (kind === 'archive')
@@ -177,9 +184,16 @@ export function Export({ cards, data, close }) {
     }
   }
   return (
-    <Dialog key={view} title={view || 'Export contacts'} close={close}>
+    <Dialog key={view} title={view || 'Export contacts'} close={() => !loading && close()}>
       {view && (
-        <button class="link export-back" onClick={() => show('')}>
+        <button
+          class="link export-back"
+          disabled={loading}
+          onClick={() => {
+            fail(false)
+            show('')
+          }}
+        >
           <ArrowLeft size={16} />
           All formats
         </button>
@@ -191,7 +205,33 @@ export function Export({ cards, data, close }) {
         </span>
         {!!missing && <small>{missing} without phone or email</small>}
       </div>
-      {view === directory ? (
+      {view === photos ? (
+        <div class="email-export">
+          <div class="notice">
+            <FileImage />
+            <div>
+              <strong>{plural(photoCount, 'card photo')} · ZIP</strong>
+              <p>
+                Includes all saved fronts and backs, even for matching scans. Photos can contain sensitive
+                details.
+              </p>
+            </div>
+          </div>
+          <p>
+            Extract the ZIP. Open <strong>index.html</strong> to see the cards, or import{' '}
+            <strong>contacts.csv</strong> into a spreadsheet. Each row lists its photo files.
+          </p>
+          <button class="btn primary" onClick={() => save('photos')} disabled={loading}>
+            <Download />
+            {loading ? 'Preparing ZIP…' : 'Download ZIP'}
+          </button>
+          {error && (
+            <p role="alert">
+              Could not include every photo. Check the saved images or try a smaller selection.
+            </p>
+          )}
+        </div>
+      ) : view === directory ? (
         <Directory list={list} title={title} />
       ) : view ? (
         <EmailList emails={emails} filename={filename} />
@@ -209,6 +249,16 @@ export function Export({ cards, data, close }) {
             label="Spreadsheet or CRM"
             note="CSV · One row per contact, with QR data"
             action={() => save('csv')}
+            disabled={loading}
+          />
+          <Choice
+            icon={FileImage}
+            label={photos}
+            note="ZIP · Contact rows, card images and a photo gallery"
+            action={() => {
+              fail(false)
+              show(photos)
+            }}
             disabled={loading}
           />
           <Choice

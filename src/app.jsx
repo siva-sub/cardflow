@@ -27,6 +27,7 @@ import { CameraView } from './Camera.jsx'
 import { PairScan } from './PairScan.jsx'
 import { Dialog, Instructions, Review, SessionName, Settings } from './Dialogs.jsx'
 import { Export } from './Exports.jsx'
+import { useUpdates } from './updates.js'
 import { EmptyArt } from './Artwork.jsx'
 import { groups, qrKind } from './contacts.js'
 import * as store from './store.js'
@@ -45,8 +46,7 @@ const subtitle = (f) =>
   f.phone ||
   f.website ||
   'Review details'
-const when = (time) =>
-  new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
+const when = (time) => new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
 
@@ -59,11 +59,7 @@ function CardRow({ card, open, duplicate }) {
       <div>
         <strong>{card.pending ? 'Reading card…' : titleOf(card.fields)}</strong>
         <span>
-          {card.pending
-            ? 'Processing on device'
-            : needsReview
-              ? 'Check details'
-              : subtitle(card.fields)}
+          {card.pending ? 'Processing on device' : needsReview ? 'Check details' : subtitle(card.fields)}
         </span>
       </div>
       {card.pending ? (
@@ -276,11 +272,7 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
           <>
             <div class="filter">
               <h2 class="push">Scans</h2>
-              <button
-                class="icon"
-                aria-label="Rename session"
-                onClick={() => open({ rename: selected })}
-              >
+              <button class="icon" aria-label="Rename session" onClick={() => open({ rename: selected })}>
                 <Pencil size={17} />
               </button>
               <button
@@ -293,9 +285,7 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
               </button>
             </div>
             {batch.length ? (
-              batch.map((c) => (
-                <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />
-              ))
+              batch.map((c) => <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />)
             ) : (
               <div class="empty">
                 <EmptyArt />
@@ -331,8 +321,9 @@ function App() {
     [toast, setToast] = useState('')
   const [prompt, setPrompt] = useState(null),
     [installed, setInstalled] = useState(standalone())
-  const [offline, setOffline] = useState('Preparing offline mode'),
-    [blocked, setBlocked] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const updates = useUpdates()
+  const { offline, available } = updates
   const timer = useRef()
   function report(text) {
     clearTimeout(timer.current)
@@ -361,20 +352,6 @@ function App() {
       console.error(e)
       setBlocked(true)
     })
-    if (DEV || !('serviceWorker' in navigator)) {
-      setOffline('Online mode')
-      return
-    }
-    navigator.serviceWorker
-      .register('./sw.js')
-      .then(async (reg) => {
-        reg.installing?.addEventListener('statechange', (e) => {
-          if (e.target.state === 'redundant' && !reg.active) setOffline('Cache unavailable')
-        })
-        await navigator.serviceWorker.ready
-        setOffline('Offline ready')
-      })
-      .catch(() => setOffline('Online mode'))
   }, [])
   async function install() {
     if (prompt) {
@@ -431,6 +408,18 @@ function App() {
         </div>
       </header>
       <main class="container">
+        {available && (
+          <div class="notice app-update" role="status">
+            <Download />
+            <div>
+              <strong>Cardflow {available} is ready</strong>
+              <p>Finish any open scans, then reload. Your saved cards stay on this device.</p>
+            </div>
+            <button class="btn primary" onClick={() => location.reload()}>
+              Reload now
+            </button>
+          </div>
+        )}
         {blocked ? (
           <div class="notice">
             <TriangleAlert />
@@ -491,13 +480,10 @@ function App() {
             </div>
           </>
         ) : (
-          <Library
-            key={tab}
-            {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }}
-          />
+          <Library key={tab} {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }} />
         )}
       </main>
-      {modal?.settings && <Settings {...{ settings, close, offline }} />}
+      {modal?.settings && <Settings {...{ settings, close, updates }} />}
       {(modal?.install || modal?.tips) && <Instructions install={modal.install} close={close} />}
       {(modal?.rename || modal?.create) && (
         <SessionName
@@ -544,8 +530,8 @@ function App() {
       {modal?.remove && (
         <Dialog title="Delete session?" close={close}>
           <p>
-            This will permanently delete “{modal.remove.name}” and its {plural(modal.batch.length)}{' '}
-            from this device.
+            This will permanently delete “{modal.remove.name}” and its {plural(modal.batch.length)} from
+            this device.
           </p>
           <div class="actions">
             <button class="btn" onClick={close}>

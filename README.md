@@ -35,6 +35,7 @@ The screenshots use fictional contacts and a simulated camera feed.
 
 ## Features
 
+- **Separate overlapping cards.** Choose **Layout → Overlap**, upload a photo or tap the shutter, then review the individual crops. Select only the crops you want to save. [How the model was trained and tested](SEGMENTATION.md).
 - **Read tricky layouts.** If a business card is missing details after the first pass, the scanner checks the printed layout with a small on-device YOLO11n model. It helps distinguish a name from a company or job title. [See the comparison](FIELD-DETECTION.md).
 - **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
 - **Correct a field without retyping.** In Review, tap **Pick text**, choose the right line on the photo, select the field it belongs in and tap **Use text**. Check your changes before saving.
@@ -54,11 +55,14 @@ Name a session after your event. **Export** shows how many separate contacts you
 | --- | --- | --- |
 | Add people to Apple or Google Contacts | **Phone contacts** | A vCard (`.vcf`) for each grouped contact in one file |
 | Import into a CRM | **Spreadsheet or CRM** | A CSV with one row per contact, session details and QR data |
+| Keep card photos with the spreadsheet | **CSV with photos** | A ZIP with a contact CSV, all saved fronts and backs, and a gallery you can open offline |
 | Assign next steps after an event | **Follow-up tracker** | Contact details, notes and space for the owner, next step, date and status |
 | Email people who opted in | **Email list** | Unique addresses to copy into Bcc or download as text |
 | Share a contact sheet | **Printable directory** | Print or save as PDF, with optional contact QR codes and no private notes |
 | Check every scan, including repeats | **Scan log** | A chronological CSV with original OCR and QR data |
 | Keep the images and original text | **Full scan archive** | JSON with contact fields, card images, raw text and QR payloads |
+
+Extract the ZIP before opening the gallery. Each contact has one CSV row. The **Front photos** and **Back photos** columns list the matching files in the `photos` folder, including repeat scans. Check the pictures for private details before sharing.
 
 For a single contact, **Contact QR & print** turns the reviewed details into a scannable vCard. It leaves out your private notes.
 
@@ -88,6 +92,8 @@ Open [the scanner](https://siva-sub.github.io/cardflow/) in your regular browser
 
 Open the installed app online once and wait for **Offline ready**. After that you can scan and export without a connection. Install before your first batch: some phones keep installed apps and browser tabs in separate storage.
 
+**Updates:** Open Cardflow online. If you have an older version without an update prompt, allow the download to finish, then reopen the app or reload the page. In version 1.5 and later you can also choose **Settings → Check for updates**. When a new version is ready, finish editing and tap **Reload now**. No reinstall or storage reset is needed.
+
 ## Privacy and limits
 
 Cardflow downloads its recognition models from the same site as the app. It doesn’t upload your scans, send them to an OCR service, or sync your address book. **Export important contacts before clearing browser data or uninstalling.** The JSON archive is for your records; there is no in-app restore yet.
@@ -111,4 +117,4 @@ Open [localhost:4173](http://127.0.0.1:4173/). For offline support, run `npm run
 
 ## License
 
-Cardflow is available under the [GNU Affero General Public License, version 3](LICENSE). Third-party components retain their original licenses. The [model credits](public/credits.txt) and [training and export instructions](FIELD-DETECTION.md) describe the included weights.
+Cardflow is available under the [GNU Affero General Public License, version 3](LICENSE). Third-party components retain their original licenses. The [model credits](public/credits.txt) and training notes for the [field detector](FIELD-DETECTION.md) and [card masks](SEGMENTATION.md) describe the included weights.

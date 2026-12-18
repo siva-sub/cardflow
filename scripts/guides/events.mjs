@@ -74,7 +74,7 @@ export default [
         body: [
           '<p>Check your own report first. If it includes the original sale reference, you could send a reply like this one, with made-up amounts and IDs.</p>',
           '<div class="example">',
-          '<h3>Subject: SFF demo — two refunds on one sale</h3>',
+          '<h3>Subject: SFF demo: two refunds on one sale</h3>',
           '<p>Hi Mei, you asked how to match partial refunds when they arrive on different days. Here are two sample rows for a sale of S$100:</p>',
           '<ul><li>Monday: refund R41, S$20, original sale P82</li><li>Tuesday: refund R52, S$15, original sale P82</li></ul>',
           '<p>Filter the original sale column for P82 and add the two amounts. That gives you S$35 in refunds. Each refund also has its own ID in case you need to look up just one.</p>',
@@ -88,7 +88,7 @@ export default [
         body: [
           '<p>Say you can’t confirm which columns appear in the export. Ask your reporting specialist the technical question first. They can check the sample without Mei’s details or a screenshot of a customer transaction.</p>',
           '<div class="example">',
-          '<h3>Subject: SFF follow-up — checking the refund columns</h3>',
+          '<h3>Subject: SFF follow-up: checking the refund columns</h3>',
           '<p>Hi Mei, the demo showed both refunds under one sale, but I’m checking whether the CSV carries that reference too. I’ll send you a sample by Tuesday afternoon, Singapore time. Would you like me to introduce you to Priya, who works on the report?</p>',
           '</div>',
           '<p>Make the introduction only if Mei says yes. Either way, you still owe her the sample. If your team tracks promises in a spreadsheet, <strong>Export → Follow-up tracker</strong> downloads a CSV. Put your name in <strong>Owner</strong> and Tuesday’s date in <strong>Follow up on</strong>.</p>',

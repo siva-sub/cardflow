@@ -1,6 +1,6 @@
 # Cardflow setup and scanning guide
 
-For a quick start, visit [Cardflow — free business card scanner](https://cardflow.work/), [install the web app for offline use](https://cardflow.work/guides/install-cardflow/) or [open the scanner](https://app.cardflow.work/).
+For a quick start, visit [Cardflow: free business card scanner](https://cardflow.work/), [install the web app for offline use](https://cardflow.work/guides/install-cardflow/) or [open the scanner](https://app.cardflow.work/).
 
 ## Publish on GitHub Pages
 

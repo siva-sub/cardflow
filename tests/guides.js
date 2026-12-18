@@ -52,6 +52,7 @@ try {
       'Live content differs: ' + path,
     )
     assert.doesNotMatch(source, /github\.io|github\s+pages|noindex|nosnippet/i)
+    assert.doesNotMatch(source, /[\u2013\u2014]|&(?:[mn]dash|#821[12]|#x201[34]);/i, path)
     assert.equal(await page.locator('h1').count(), 1)
     await checkFavicon(page, origin + '/favicon.png', live ? null : 'site')
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), canonical)

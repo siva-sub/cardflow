@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://cardflow.work/"><img src="docs/images/icon.png" width="84" height="84" alt="Cardflow app icon"></a>
 </p>
-<h1 align="center">Cardflow — Free business card scanner</h1>
+<h1 align="center">Cardflow: Free business card scanner</h1>
 <p align="center">Scan business cards and QR codes in your browser or install the web app on your phone or computer.<br>Cardflow works offline after setup. Photos and contact details stay on your device.</p>
 <p align="center">
   <strong><a href="https://cardflow.work/">Cardflow website</a></strong> &nbsp; · &nbsp;

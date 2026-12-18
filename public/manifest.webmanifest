@@ -1,5 +1,5 @@
 {
-  "name": "Cardflow — Business card scanner", "short_name": "Cardflow",
+  "name": "Cardflow Business Card Scanner", "short_name": "Cardflow",
   "description": "Hands-free scanning and a private contact library.",
   "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
   "related_applications": [{ "platform": "webapp", "url": "./manifest.webmanifest" }],

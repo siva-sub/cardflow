@@ -34,6 +34,8 @@ async function verify(page, url) {
   await checkFavicon(page, new URL('icon-192.png', url).href)
   assert.equal(status.scope, url)
   assert.equal(status.manifest.short_name, 'Cardflow')
+  assert.doesNotMatch(await page.title(), /[\u2013\u2014]/)
+  assert.doesNotMatch(status.manifest.name, /[\u2013\u2014]/)
   assert.equal(new URL(status.manifest.start_url, url).href, url)
   for (const file of [
     'favicon.ico',

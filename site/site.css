@@ -160,6 +160,10 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; font-weight: 740; }
 .foot nav { display: flex; flex-wrap: wrap; row-gap: .2rem; column-gap: 1.35rem; font-size: .9rem; }
 .foot button { font: inherit; font-weight: 610; background: none; cursor: pointer; padding: 0; border: 0; }
 .foot nav a:last-child svg { width: .875rem; height: .875rem; }
+.foot { flex-wrap: wrap; }
+.credit { flex: 0 0 100%; color: #61718b; font-size: .8rem; }
+.credit a { color: inherit; }
+.credit a:hover { color: var(--blue); }
 
 /* Privacy and missing-page layouts */
 .page-title { background: linear-gradient(135deg, #f6faff, #e6f0ff); border-bottom: 1px solid #dce8fc; padding-block: clamp(3rem, 7vw, 5.5rem); }

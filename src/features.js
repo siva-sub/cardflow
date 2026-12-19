@@ -26,7 +26,9 @@ export function features(lines) {
         c[1].split('.')[0].length > 2 &&
         text.toLowerCase().replace(/\s/g, '').includes(c[1].split('.')[0]),
     )
-    const below = lines.filter((l) => l.y - y > h * 0.6 && l.y - y < h * 3 && Math.abs(l.x - x) < 2 * h)
+    const below = lines.filter(
+      (l) => l.y - y > h * 0.6 && l.y - y < h * 3 && Math.abs(l.x - x) < 2 * h,
+    )
     return [
       (x - left) / pageW,
       (y - top) / pageH,
@@ -70,4 +72,43 @@ export function predict(vector, weights) {
   const exp = raw.map((val) => Math.exp(val - max))
   const total = exp.reduce((a, b) => a + b, 0)
   return exp.map((v) => v / total)
+}
+
+// Local context for damaged contact lines. These features describe punctuation,
+// alignment and neighboring rows, not a particular name, domain or calling code.
+export const mailLabel = /^(?:e(?:-?mail)?|mail)(?:[.:|\s]+|$)/i
+export const phoneLabel =
+  /^(?:m|t|p|f|mob(?:ile)?|tel(?:ephone)?|ph(?:one)?|cell|fax|office|direct|call|whatsapp)(?:[.:|\s]+|$|(?=\+))/i
+export const webLabel = /^(?:w|web(?:site)?|url)[.:|\s]+/i
+export const reference =
+  /^(?:ref(?:erence)?|date|invoice|tax|gst|registration|meeting|zoom|licen[cs]e|order|employee|member)\b(?: id| no)?[.:#\s-]*\d|\b(?:19|20)\d\d[-/.]\d\d?[-/.]\d\d?\b/i
+export function contactFeatures({ text, x, y, h }, lines) {
+  const s = text.normalize('NFKC').trim()
+  const digits = s.replace(/\D/g, '').length
+  const neighbors = lines.filter(
+    (l) =>
+      l.h && Math.abs(l.x - x) < 2 * h && Math.abs(l.y - y) > 0.55 * h && Math.abs(l.y - y) < 3 * h,
+  )
+  return [
+    phoneLabel.test(s),
+    mailLabel.test(s),
+    webLabel.test(s),
+    reference.test(s),
+    s.includes('@'),
+    /[©®&]/.test(s),
+    /https?:|www[.]/i.test(s),
+    /[a-z0-9-]\s*\.\s*[a-z]{2,}/i.test(s),
+    /[+»«†*]/.test(s),
+    /\b\d{1,3}\s+\d{2,4}\b/.test(s),
+    digits >= 7,
+    digits / Math.max(1, s.length),
+    Math.min(s.length / 30, 1),
+    Math.min((s.match(/\s+/g) || []).length / 5, 1),
+    /[,#]/.test(s),
+    address.test(s),
+    /\w@\w/.test(s),
+    /[-_]/.test(s),
+    neighbors.some((l) => /@|\w\.[a-z]{2,}/i.test(l.text)),
+    neighbors.some((l) => l.text.replace(/\D/g, '').length >= 7),
+  ].map(Number)
 }

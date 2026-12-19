@@ -1,9 +1,11 @@
 import { predict } from '../src/features.js'
 
 // Regularized multinomial logistic regression. Fixed seed for reproducibility.
-export function fitFields(rows) {
+export function fitFields(rows, classes = 8) {
   const training = [...rows]
-  const weights = Array.from({ length: 8 }, () => Array(training[0].vector.length + 1).fill(0))
+  const weights = Array.from({ length: classes }, () =>
+    Array(training[0].vector.length + 1).fill(0),
+  )
   let seed = 9
   for (let epoch = 0; epoch < 55; epoch++) {
     const rate = 0.055 / (1 + epoch * 0.14)

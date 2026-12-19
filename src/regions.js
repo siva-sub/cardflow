@@ -15,6 +15,7 @@ import {
   orderQuad,
   quadAngles,
 } from '../node_modules/@quannqit/doc-scanner/dist/geometry.js'
+import { cropScore } from './crop-score.js'
 import { downscale } from '../node_modules/@quannqit/doc-scanner/dist/image.js'
 import { detectDocument, warpPerspective } from '@quannqit/doc-scanner'
 
@@ -49,13 +50,13 @@ export function gridQuads({ width, height }, { rows, cols }) {
   })
 }
 
-function plausible(q, w, h) {
+function plausible(q, w, h, margin = 1) {
   const { width, height } = quadSize(q)
   const aspect = Math.max(width, height) / Math.min(width, height)
   return (
     aspect >= 1.2 &&
     aspect < 2.35 &&
-    q.every((p) => p.x > 1 && p.y > 1 && p.x < w - 1 && p.y < h - 1)
+    q.every((p) => p.x > margin && p.y > margin && p.x < w - margin && p.y < h - margin)
   )
 }
 
@@ -69,12 +70,22 @@ function paperQuads({ width: w, height: h, data }) {
     luma[i] = (data[i * 4] + 2 * data[i * 4 + 1] + data[i * 4 + 2]) >> 2
   const stack = new Int32Array(size),
     result = []
-  for (const threshold of [7, 17]) {
+  // Flat stock can stop at a printed stripe. Also trace connected outline
+  // pixels, including chromatic edges between colors with similar luminance.
+  for (const threshold of [7, 17, 26, 62]) {
+    const edge = threshold > 17
     for (let i = w + 1; i < size - w - 1; i++) {
-      flat[i] =
-        Math.abs(luma[i - 1] - luma[i + 1]) + Math.abs(luma[i - w] - luma[i + w]) < threshold
-          ? 1
-          : 0
+      // The first and last columns have no two-sided horizontal sample.
+      if (i % w === 0 || i % w === w - 1) continue
+      const change = Math.abs(luma[i - 1] - luma[i + 1]) + Math.abs(luma[i - w] - luma[i + w])
+      if (!edge) flat[i] = +(change < threshold)
+      else {
+        const j = i * 4
+        const d = (n) =>
+          Math.abs(data[j + n - 4] - data[j + n + 4]) +
+          Math.abs(data[j + n - 4 * w] - data[j + n + 4 * w])
+        flat[i] = +(Math.max(change, d(0), d(2)) >= threshold)
+      }
     }
     let n = 0
     function visit(i) {
@@ -91,12 +102,18 @@ function paperQuads({ width: w, height: h, data }) {
         const p = stack[head++]
         visit(p - w)
         visit(p + w)
-        if (p % w) visit(p - 1)
-        if (p % w < w - 1) visit(p + 1)
+        if (edge) {
+          visit(p + w + 1)
+          visit(p - w - 1)
+          visit(p + w - 1)
+          visit(p - w + 1)
+        }
+        visit(p - 1)
+        visit(p + 1)
       }
       const count = n
       n = 0
-      if (count < size * 0.019) continue
+      if (count < (edge ? Math.sqrt(size) * 0.55 : size * 0.01)) continue
       const right = new Int32Array(h).fill(-1),
         left = new Int32Array(h).fill(w)
       for (let i = 0; i < count; i++) {
@@ -113,9 +130,9 @@ function paperQuads({ width: w, height: h, data }) {
       const q = orderQuad(hull),
         area = Math.abs(polygonArea(q))
       if (
-        !plausible(q, w, h) ||
-        area < size * 0.036 ||
-        count < area * 0.48 ||
+        !plausible(q, w, h, -2) ||
+        area < size * 0.021 ||
+        (!edge && count < area * 0.44) ||
         quadAngles(q).some((a) => a < 55 || a > 125)
       )
         continue
@@ -166,18 +183,76 @@ export function densePage(image, q) {
   return bands >= 10 || broad > 56
 }
 
+// A short side of a nearby object can line up with a card corner. Check
+// the four refined edges against the image, not just their extrapolated lines.
+function choose(small, g, scored) {
+  const candidates = []
+  for (const { q, score, area, clipped } of scored.sort((a, b) => b.score - a.score)) {
+    if (score < 0.1) break
+    // Hough proposals for the same border often differ by only a pixel.
+    if (candidates.some((v) => q.every((p, i) => Math.hypot(p.x - v.q[i].x, p.y - v.q[i].y) < 4)))
+      continue
+    const corners = clipped ? q : refineQuad(g, q, 3)
+    if (!clipped && !plausible(corners, g.w, g.h)) continue
+    const { width, height } = quadSize(corners)
+    const ratio = Math.max(width, height) / Math.min(width, height)
+    const { sides, ends, beyond } = sideSupport(g, corners, { full: 24 })
+    const min = Math.min(...sides)
+    const mean = sides.reduce((a, b) => a + b) / 4
+    const worstEnd = Math.min(...ends)
+    const extension = Math.max(...beyond)
+    // A rectangle bridging two objects usually has a pair of interrupted
+    // sides or a T junction instead of an actual corner.
+    if (sides.filter((s) => s < 0.52).length >= 2 && worstEnd < 0.24 && extension > 0.45) continue
+    const likelihood = cropScore(small, corners)
+    if (clipped && (likelihood < 0.35 || mean < 0.6)) continue
+    if (area < 0.25) {
+      if (ratio < 1.44 || ratio > 2.17 || likelihood < 0.1) continue
+      if (area < 0.028 && likelihood < 0.85) continue
+      if (min < 0.09 || mean < 0.4 || (extension > 0.83 && worstEnd < 0.3)) continue
+      if (mean < 0.6 && likelihood < 0.65) continue
+    }
+    const landscape = width >= height ? corners : [...corners.slice(1), corners[0]]
+    if (densePage(small, landscape) && !(area < 0.19 && min > 0.72 && likelihood > 0.45)) continue
+    const rank =
+      ((0.2 + score * 0.3 + mean * 0.3 + min * 0.2) * (0.8 + 0.2 * likelihood)) /
+      (1 + Math.abs(ratio - 1.75) * 2)
+    candidates.push({ q: corners, rank, area })
+  }
+  const keep = []
+  for (const { q, area } of candidates.sort((a, b) => b.rank - a.rank)) {
+    if (keep.some((p) => overlaps(p, q))) continue
+    // Prefer two separate cards to the outline of the page below them.
+    if (candidates.some((c) => c.area < area * 0.55 && c.rank > 0.52 && overlaps(q, c.q))) continue
+    keep.push(q)
+    if (keep.length === 12) break
+  }
+  return keep
+}
+
 export function locate(image, layout, live = false) {
   if (layout) return gridQuads(image, layout)
   const { image: small, scale } = downscale(image, live ? 390 : 680)
   const g = gradients(small),
     scored = []
   for (const q of paperQuads(small)) {
+    // A tightly framed card can end exactly at the image edge. Do not
+    // extend tiny border fragments or use the entire background as stock.
+    const clipped = !plausible(q, g.w, g.h)
+    if (clipped) {
+      const fraction = Math.abs(polygonArea(q)) / (g.w * g.h)
+      if (fraction < 0.16 || fraction > 0.68) continue
+      for (const p of q) {
+        p.x = Math.max(0, Math.min(g.w - 1, p.x))
+        p.y = Math.max(0, Math.min(g.h - 1, p.y))
+      }
+    }
     const { sides } = sideSupport(g, q, { full: 22, coarse: true })
-    if (Math.min(...sides) > 0.18 && sides.reduce((a, b) => a + b, 0) > 2.2) {
-      scored.push({ q, score: 0.86, area: Math.abs(polygonArea(q)) / (g.w * g.h) })
+    if (Math.min(...sides) > 0.1 && sides.reduce((a, b) => a + b, 0) > 1.62) {
+      scored.push({ q, clipped, score: 0.86, area: Math.abs(polygonArea(q)) / (g.w * g.h) })
     }
   }
-  for (const q of edgeQuads(g, 0.034, 96)) {
+  for (const q of edgeQuads(g, 0.028, 96)) {
     if (!plausible(q, g.w, g.h)) continue
     const { sides, ends, beyond } = sideSupport(g, q)
     const mean = sides.reduce((a, b) => a + b, 0) / 4
@@ -191,25 +266,18 @@ export function locate(image, layout, live = false) {
     const score = (mean * min * stops) / (1 + Math.abs(Math.max(aspect, 1 / aspect) - 1.72))
     scored.push({ q, score, area })
   }
-  const selected = []
-  for (const { q, score, area } of scored.sort((a, b) => b.score - a.score)) {
-    if (score < 0.1 || selected.some((p) => overlaps(p, q))) continue
-    if (scored.some((c) => c.area < area * 0.55 && c.score >= 0.35 && overlaps(q, c.q))) continue
-    if (densePage(small, q)) continue
-    const refined = refineQuad(g, q, 3)
-    if (plausible(refined, g.w, g.h) && !selected.some((p) => overlaps(p, refined)))
-      selected.push(refined)
-    if (selected.length === 12) break
+  let selected = choose(small, g, scored)
+  if (!selected.length) {
+    const fallback = detectDocument(small, { workSize: 360, minArea: live ? 0.115 : 0.23 })
+    if (
+      fallback &&
+      fallback.confidence >= (live ? 0.55 : 0.7) &&
+      plausible(fallback.corners, g.w, g.h)
+    ) {
+      const q = fallback.corners
+      const area = Math.abs(polygonArea(q)) / (g.w * g.h)
+      selected = choose(small, g, [{ q, area, score: fallback.confidence }])
+    }
   }
-  if (selected.length >= 2) return selected.map((q) => scaleQuad(q, 1 / scale))
-  if (selected.length === 1 && Math.abs(polygonArea(selected[0])) > g.w * g.h * 0.065) {
-    return [scaleQuad(selected[0], 1 / scale)]
-  }
-  const fallback = detectDocument(small, { workSize: 360, minArea: live ? 0.115 : 0.23 })
-  return fallback &&
-    fallback.confidence >= (live ? 0.55 : 0.7) &&
-    plausible(fallback.corners, g.w, g.h) &&
-    !densePage(small, fallback.corners)
-    ? [scaleQuad(fallback.corners, 1 / scale)]
-    : []
+  return selected.map((q) => scaleQuad(q, 1 / scale))
 }

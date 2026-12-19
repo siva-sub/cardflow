@@ -1,4 +1,5 @@
 import { warpPerspective } from '@quannqit/doc-scanner'
+import { quadAspect, quadSize } from '../node_modules/@quannqit/doc-scanner/dist/geometry.js'
 import { locate, densePage, gridQuads, preferCode } from './regions.js'
 
 function canvas(w, h) {
@@ -20,8 +21,19 @@ export function fit(image, max = 2350) {
 
 const pixels = (c) =>
   c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height)
-export function rectify(image, corners) {
-  const { data, width, height } = warpPerspective(image, corners, { maxSide: 2100 })
+export function rectify(image, corners, automatic = false) {
+  const options = { maxSide: 2100 }
+  // Sample tiny print directly from the source before JPEG encoding. Enlarging
+  // the saved JPEG later cannot restore punctuation lost in the first warp.
+  if (automatic) {
+    const { width, height } = quadSize(corners)
+    const aspect = quadAspect(corners, image.width, image.height) || width / height
+    if (Math.max(width, height) < 512 && aspect > 0.35 && aspect < 2.8) {
+      options.width = Math.round(width * 1.5)
+      options.height = Math.round(options.width / aspect)
+    }
+  }
+  const { data, width, height } = warpPerspective(image, corners, options)
   const flat = canvas(width, height)
   flat.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0)
   return flat
@@ -65,7 +77,7 @@ export async function fromFile(file, layout) {
     if (!regions.length) return []
   }
   // If no border is visible, assume an already cropped card.
-  return regions.length ? regions.map((corners) => rectify(image, corners)) : [fit(c)]
+  return regions.length ? regions.map((corners) => rectify(image, corners, !layout)) : [fit(c)]
 }
 
 export function photo(c) {
@@ -188,7 +200,7 @@ export function monitor(video, capture, update, layout, single = false) {
         y: (p.y * big.height) / small.height,
       }))
       item.gate.last = item.signature
-      capture(rectify(full, corners))
+      capture(rectify(full, corners, !layout))
     }
   }
   function tick() {

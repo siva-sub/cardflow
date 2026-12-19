@@ -2,6 +2,7 @@
 // Card-specific JS implementation: connected components, contrast-aware crops,
 // width-bucketed CTC decoding. No page layout, table or language model.
 import * as ort from './ort.wasm.min.mjs'
+import { retryType, recoveredText } from './contact-lines.js'
 import { upright } from './upright.js'
 import { multilingual } from './scripts.js'
 import { detectFields } from './detect-fields.js'
@@ -175,6 +176,38 @@ async function readText(page, engine, mode) {
     while (end < crops.length && end - i < 6 && crops[end].width <= crops[i].width * 1.5) end++
     lines.push(...(await recognize(crops.slice(i, end), engine)))
     i = end
+  }
+  // Multi-view recovery is restricted to a few damaged contact rows. Keep
+  // first-pass text intact for review, even when the field uses a better read.
+  const uncertain = lines
+    .map((line) => ({ line, type: retryType(line, lines) }))
+    .filter((v) => v.type)
+    .slice(0, 3)
+  for (const { line, type } of uncertain) {
+    const views = [
+      [1.14, 0],
+      [0.86, 0],
+      [0.98, 0.08],
+      [0.98, -0.08],
+      [1.1, 0.02, 1.4],
+    ]
+      .map(([z, t, gamma]) => {
+        const view = crop(page, {
+          ...line,
+          y: line.y + line.h * ((1 - z) / 2 + t),
+          h: line.h * z,
+        })
+        if (gamma) view.ink = view.ink.map((v) => v ** gamma)
+        return view
+      })
+      .sort((a, b) => a.width - b.width)
+    try {
+      const text = recoveredText(line, type, await recognize(views, engine), lines)
+      if (text) line.contactText = text
+    } catch {
+      // A retry is optional. Keep all first-pass OCR on constrained devices.
+      break
+    }
   }
   // A missing language resource should not discard readable Latin or QR data.
   let result = lines

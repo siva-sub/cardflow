@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-// Same scoring grid and thresholds as the Mirage comparison. All test frames are 40:27.
+// Score predictions and truth on the same normalized grid, including portrait desk scenes.
 const W = 800,
   H = 540,
   N = W * H
@@ -88,10 +88,15 @@ function summarize(n, found) {
 }
 
 export function scoreFrame({ width, height, truth }, quads, seg) {
-  assert.equal(width * H, height * W)
   const scale = (quad) => quad.map(({ x, y }) => ({ x: (x * W) / width, y: (y * H) / height }))
   const target = truthMap(truth.map(scale))
   const edges = quads.map((q) => measure(target, [scale(q)]))
+  const details = (list) => ({
+    ...summarize(truth.length, list),
+    ok: list.map((c) => c.stats.some((s) => s.clean)),
+    best: target.visible.map((_, i) => Math.max(0, ...list.map((c) => c.stats[i].iou))),
+  })
+  if (!seg) return { edges: details(edges) }
   const labels = Buffer.from(seg.labels, 'base64')
   assert.equal(labels.length, seg.width * seg.height)
   const masks = seg.cards.map(({ id }) => {
@@ -102,11 +107,6 @@ export function scoreFrame({ width, height, truth }, quads, seg) {
         pixels[W * y + x] = +(labels[off + Math.floor(((x + 0.5) * seg.width) / W)] === id)
     }
     return measure(target, pixels)
-  })
-  const details = (list) => ({
-    ...summarize(truth.length, list),
-    ok: list.map((c) => c.stats.some((s) => s.clean)),
-    best: target.visible.map((_, i) => Math.max(0, ...list.map((c) => c.stats[i].iou))),
   })
   return { edges: details(edges), model: details(masks) }
 }

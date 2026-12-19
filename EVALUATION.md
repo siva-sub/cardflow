@@ -32,6 +32,51 @@ After adding LICA, overall top-1 classification on the same validation split was
 
 On the doctor-card spot check, the primary name matched the manual reading on 10/10 crops, the printed phone number was present on 9/9 with a number, the expected email was present on 6/10, and 2/3 visible QR codes decoded. This check compared fields after extraction from pre-cropped images; it is not a blind benchmark of the camera. Misread letters in domains, missing @ signs, tiny print and stylized QR codes remain risks.
 
+## Small cards on cluttered desks (1.7.4)
+
+A remote control can supply two strong edges above a small card. The old detector could include the remote, return its display as a second card, or reject a real card that occupied less than 6.5% of the frame. Auto now checks that each proposed border actually reaches its corners and scores the print inside. For small crops it samples the original image at 1.5 times the target resolution before JPEG encoding. Manual grids and the separate overlap review mode keep their existing controls.
+
+Two new models run locally. Training used synthetic examples only. Neither replaces Indra or the eight-class field model.
+
+* **Crop score:** 8,000 generated patches, including displays, keypads, remotes and crops spanning two objects. A 10-unit hidden layer uses 24 features from a 96 × 56 luminance grid. At a threshold of 0.5 on 1,600 held-out patches, accuracy was 96.5%, recall 95.5% and the false positive rate 2.5%. These are patch scores. Auto combines them with edge and size checks.
+* **Contact line type:** 12,000 generated lines, with missing punctuation, split digits and misleading dates or IDs. A four-way linear model uses text patterns and nearby aligned rows to recognize phone, email, website or other. It classified 1,959 of 2,000 held-out lines correctly, with different calling codes, mailbox names and domain suffixes. That measures line type, not spelling.
+
+The design uses the text and layout cues explored by [LayoutLM](https://arxiv.org/abs/1912.13318) and [Spatial Dual-Modality Graph Reasoning](https://arxiv.org/abs/2103.14470). Following the idea of comparing [multiple OCR views](https://aclanthology.org/2021.emnlp-main.680/), the reader can retry up to three uncertain lines with five crop or contrast variations each. It votes on complete readings rather than assembling an address from fragments of competing guesses. It does not run those papers’ models or generate an email from a website. As the [libphonenumber FAQ](https://github.com/google/libphonenumber/blob/master/FAQ.md#country_code_not_removed) explains, a calling code can also be local digits. Restoring a lost plus requires supporting evidence and a valid international parse. First-pass text stays available for review.
+
+### Geometry checks
+
+A scene passes only if each card gets its own crop with at least 90% of its visible pixels, at least 85% purity and no more than 5% from another card. Extra crops fail the scene. Empty scenes check for false detections, not whether the import tool accepts an already cropped image. The camera test resizes the long side to 550 pixels before running detection. It does not simulate autofocus or motion.
+
+| Synthetic scenes | 1.7.3 photo | 1.7.4 photo | 1.7.3 camera | 1.7.4 camera |
+| --- | ---: | ---: | ---: | ---: |
+| Development: single / multiple / empty | 2/24, 1/5, 3/5 | 21/24, 3/5, 5/5 | 1/24, 2/5, 4/5 | 19/24, 2/5, 5/5 |
+| Separate renderer: single / multiple / empty | 7/20, 5/5, 6/6 | 19/20, 5/5, 6/6 | 9/20, 5/5, 5/6 | 18/20, 5/5, 6/6 |
+
+### Field checks
+
+The offline Chromium worker read the same 64 rendered JPEGs in both versions. Sixty had a phone, email and website. Four had none, so those fields had to stay empty. The blur test resizes the same images to 355 pixels wide, applies a 0.55 sigma blur and encodes them at JPEG quality 78. Matching ignores case and the web protocol. This isolates recognition and extraction from desk detection.
+
+| Fields matched, out of 64 | 1.7.3 | 1.7.4 | 1.7.3 blurred | 1.7.4 blurred |
+| --- | ---: | ---: | ---: | ---: |
+| Phone, including international prefix | 57 | 64 | 55 | 62 |
+| Email | 62 | 63 | 57 | 57 |
+| Website | 58 | 58 | 51 | 52 |
+| Full name | 58 | 58 | 56 | 56 |
+| Job title | 62 | 62 | 62 | 62 |
+
+These are synthetic regression results, not an estimate of real-world accuracy. Blurred email spelling did not improve overall. Check small print, especially street addresses, which this test does not score. No user photos or contact records are needed to reproduce the checks.
+
+```sh
+node tests/train-crop.js --check
+node tests/train-contact.js --check
+node tests/desk.js
+npm run build
+node tests/contact-benchmark.js
+node tests/contact-benchmark.js --mild
+```
+
+Use `--write` instead of `--check` to regenerate the model weights. Rendering and exact scores depend on the installed fonts and sharp version.
+
 ## Split names and the Myna OCR trial (1.7.3)
 
 On a card with a name printed on two lines, both lines could be legible and the surname could still land in Company. The parser now checks whether two neighboring words share a row or form an aligned stack. An email matching both parts can confirm a pair. Otherwise it compares the typography and scores the proposed full name with the same local field classifier. The original OCR boxes and spelling stay intact. A single-word brand and a surname can still look alike, especially without a company domain.

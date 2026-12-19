@@ -1,5 +1,6 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
-import { features, predict, role, organization, address } from './features.js'
+import { features, predict, role, organization, address, reference, mailLabel } from './features.js'
+import { contactReadings } from './contact-lines.js'
 import { printedName, storedName } from './printedName.js'
 import weights from '../models/card-fields.json' with { type: 'json' }
 
@@ -252,10 +253,11 @@ export function extract(lines, qr = [], region, fieldScores) {
     candidates = [],
     codes = qr.map(parseCode)
   const predictions = fieldScores ?? lineScores(lines)
-  for (const [i, { text, h = 1 }] of lines.entries()) {
+  const rows = contactReadings(lines, region)
+  for (const [i, { h = 1 }] of lines.entries()) {
     if (i === printed.label || i === printed.index) continue
     const [other, org, title, name, addr, , tel] = predictions[i] || Array(8).fill(0)
-    const value = clean(text)
+    const value = clean(rows[i])
       .replace(/\s*@\s*/g, '@')
       .replace(/^[•|:–—]+\s*/, '')
       .replace(/(\d{3})[,.](\d{3}),(\d{4})\b/g, '$1.$2.$3')
@@ -263,8 +265,13 @@ export function extract(lines, qr = [], region, fieldScores) {
     if (/^(zoom|meeting|registration|gst|tax)\s*(id|no)/i.test(value)) continue
     const emails = value.match(emailRe) || []
     const rest = value.replace(emailRe, ' ')
+    // A labelled email with a missing @ is not a website. A failed retry
+    // should keep the raw text for review, not create a misleading link.
+    if (!emails.length && mailLabel.test(value) && /^\S+\s+[^\s@]+\.[a-z]{2,}$/i.test(value)) continue
     const sites = (rest.match(siteRe) || []).map((url) => url.replace(/[.)]+$/, ''))
-    const phones = (rest.replace(siteRe, ' ').match(phoneRe) || []).filter(
+    const isReference = reference.test(value)
+    if (isReference && !emails.length && !sites.length) continue
+    const phones = isReference ? [] : (rest.replace(siteRe, ' ').match(phoneRe) || []).filter(
       (s) => s.replace(/\D/g, '').length >= 7,
     )
     f.email = unique([f.email, ...emails])
@@ -276,7 +283,7 @@ export function extract(lines, qr = [], region, fieldScores) {
       continue
     }
     if (/[\p{Script=Hangul}\p{Script=Han}]/u.test(value)) {
-      if (addrCJK.test(value)) f.address = [f.address, value].filter(Boolean).join(', ')
+      if (addrCJK.test(value)) f.address = [f.address?.replace(/,+$/, ''), value].filter(Boolean).join(', ')
       else if (orgCJK.test(value)) f.company ||= value
       else if (jobCJK.test(value)) f.title ||= value
       else candidates.push({ value, h, other: 0, org: 0, name: shortName.test(value) ? 1.4 : 0 })
@@ -284,11 +291,12 @@ export function extract(lines, qr = [], region, fieldScores) {
     }
     if (
       address.test(value) ||
+      (f.address && /(?:@|#\d|\b(?:tower|quay|suite|unit|block)\b)/i.test(value)) ||
       /^\d+[, ]/.test(value) ||
       /^[\p{L} .-]+, [A-Z]{2}(?: \d{5})?$/u.test(value) ||
       addr > 0.72
     ) {
-      f.address = [f.address, value].filter(Boolean).join(', ')
+      f.address = [f.address?.replace(/,+$/, ''), value].filter(Boolean).join(', ')
       continue
     }
     if (

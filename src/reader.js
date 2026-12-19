@@ -4,6 +4,7 @@
 import * as ort from './ort.wasm.min.mjs'
 import { retryType, recoveredText } from './contact-lines.js'
 import { upright } from './upright.js'
+import { readingLight } from './lighting.js'
 import { multilingual } from './scripts.js'
 import { detectFields } from './detect-fields.js'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
@@ -154,7 +155,8 @@ async function recognize(batch, { rec, chars }) {
   })
 }
 
-async function readText(page, engine, mode) {
+async function readText(original, engine, mode) {
+  const { page, detector, reversed } = readingLight(original)
   // A card has much larger text relative to its width than a full page.
   const scale = 768 / Math.max(page.width, page.height)
   const w = Math.ceil((page.width * scale) / 32) * 32,
@@ -163,15 +165,19 @@ async function readText(page, engine, mode) {
   ctx.fillStyle = 'white'
   ctx.fillRect(0, 0, w, h)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(page, 0, 0, page.width * scale, page.height * scale)
+  ctx.drawImage(detector, 0, 0, page.width * scale, page.height * scale)
   const x = new ort.Tensor('float32', ink(ctx, w, h), [1, 1, h, w])
   const output = await engine.det.run({ x })
   const boxes = lineBoxes(output[engine.det.outputNames[0]], scale)
-  const crops = boxes.map((b) => crop(page, b)).sort((a, b) => a.width - b.width)
+  // Preserve the original contrast of large headings on dark stock.
+  const headingHeight = 0.06 * Math.min(page.width, page.height)
+  const crops = boxes
+    .map((b) => crop(reversed && b.h > headingHeight ? original : page, b))
+    .sort((a, b) => a.width - b.width)
   const lines = []
   // The recognizer pads every row to the widest in its batch. Don't run a
   // short name or title at the width of a long email address.
-  for (let i = 0; i < crops.length; ) {
+  for (let i = 0; i < crops.length;) {
     let end = i + 1
     while (end < crops.length && end - i < 6 && crops[end].width <= crops[i].width * 1.5) end++
     lines.push(...(await recognize(crops.slice(i, end), engine)))

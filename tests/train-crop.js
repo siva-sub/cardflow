@@ -6,12 +6,39 @@ import shipped from '../models/crop-score.json' with { type: 'json' }
 import { cropFeatures, cropProbability } from '../src/crop-score.js'
 import { example, random } from './crop-training.js'
 
+// Apply the same lighting distribution to true cards and hard negatives.
+function castShadow({ width, height, data }, r) {
+  const angle = r() * 2 * Math.PI
+  const dx = Math.cos(angle),
+    dy = Math.sin(angle)
+  const span = Math.min(width, height),
+    offset = (r() - 0.5) * span * 0.55
+  const spread = span * (0.008 + 0.4 * r() ** 2),
+    depth = 0.36 + 0.45 * r(),
+    tint = (r() - 0.5) * 0.12
+  const band = r() < 0.45 ? span * (0.16 + 0.55 * r()) : Infinity
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const u = (x - width * 0.5) * dx + (y - height * 0.5) * dy + offset
+      const t = Math.max(0, Math.min(1, 0.5 + Math.min(u, band - u) / spread))
+      const f = t * t * (3 - 2 * t)
+      const k = 4 * (y * width + x)
+      for (let c = 0; c < 3; c++)
+        data[k + c] = Math.round(data[k + c] * (1 - f * (depth + (c - 1) * tint)))
+    }
+}
+
 async function render(n, seed, validation = false) {
+  const rng = random(seed ^ 842923)
   const samples = []
   for (let i = 0; i < n; i += 8) {
-    const batch = await Promise.all(Array.from({ length: 8 }, (_, k) => example(i + k, seed, validation)))
+    const batch = await Promise.all(
+      Array.from({ length: 8 }, (_, k) => example(i + k, seed, validation)),
+    )
     for (const { image, q, target, kind, w } of batch) {
-      samples.push({ x: cropFeatures(image, q), y: target, kind, w })
+      samples.push({ x: cropFeatures(image, q), y: target, kind, w, shadow: false })
+      castShadow(image, rng)
+      samples.push({ x: cropFeatures(image, q), y: target, kind, w, shadow: true })
     }
   }
   return samples
@@ -86,10 +113,20 @@ function report(name, samples, model, detailed = false) {
 
 const training = await render(8000, 51203)
 const validation = await render(1600, 714025, true)
-const json = JSON.stringify(fit(training), (_, v) => (typeof v === 'number' ? +v.toPrecision(5) : v))
+const json = JSON.stringify(fit(training), (_, v) =>
+  typeof v === 'number' ? +v.toPrecision(5) : v,
+)
 const model = JSON.parse(json)
 report('train', training, model)
-report('validation (unseen seeds, names and font)', validation, model, true)
+for (const shadow of [false, true]) {
+  const rows = validation.filter((s) => s.shadow === shadow)
+  report(
+    shadow ? 'validation with cast shadows' : 'validation without added shadows',
+    rows,
+    model,
+    true,
+  )
+}
 if (process.argv.includes('--check')) assert.deepEqual(model, shipped)
 if (process.argv.includes('--write'))
   await writeFile(new URL('../models/crop-score.json', import.meta.url), json + '\n')

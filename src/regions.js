@@ -60,6 +60,38 @@ function plausible(q, w, h, margin = 1) {
   )
 }
 
+// A sharp shadow can cut a sheet into two connected regions. Only propose
+// a union when both regions are nearby and jointly fill a card-shaped hull.
+// The normal border and print checks still run against the original pixels.
+function joinStock(pieces, hull, count, w, h, joined) {
+  // Limit work on patterned surfaces with many small regions.
+  if (hull.length < 3 || count > w * h * 0.23 || pieces.length >= 96 || joined.length >= 96) return
+  const xs = hull.map((p) => p.x),
+    ys = hull.map((p) => p.y)
+  const left = Math.min(...xs),
+    right = Math.max(...xs),
+    top = Math.min(...ys),
+    bottom = Math.max(...ys)
+  if (left <= 1 || right >= w - 2 || top <= 1 || bottom >= h - 2) return
+  const gap = Math.max(6, 0.016 * Math.max(w, h))
+  for (const b of pieces) {
+    if (
+      left > b.right + gap ||
+      b.left > right + gap ||
+      top > b.bottom + gap ||
+      b.top > bottom + gap
+    )
+      continue
+    const boundary = enclosingQuad(convexHull([...hull, ...b.hull]))
+    if (!boundary) continue
+    const q = orderQuad(boundary),
+      area = Math.abs(polygonArea(q))
+    if (area < w * h * 0.024 || area > w * h * 0.25 || count + b.count < area * 0.46) continue
+    if (plausible(q, w, h) && quadAngles(q).every((a) => a >= 66 && a <= 114)) joined.push(q)
+  }
+  pieces.push({ left, right, top, bottom, count, hull })
+}
+
 // Find uninterrupted areas of card stock even when a page underneath has
 // stronger exterior edges than the cards. The convex hull spans printed ink.
 function paperQuads({ width: w, height: h, data }) {
@@ -69,7 +101,8 @@ function paperQuads({ width: w, height: h, data }) {
   for (let i = 0; i < size; i++)
     luma[i] = (data[i * 4] + 2 * data[i * 4 + 1] + data[i * 4 + 2]) >> 2
   const stack = new Int32Array(size),
-    result = []
+    stock = [],
+    joined = []
   // Flat stock can stop at a printed stripe. Also trace connected outline
   // pixels, including chromatic edges between colors with similar luminance.
   for (const threshold of [7, 17, 26, 62]) {
@@ -87,6 +120,7 @@ function paperQuads({ width: w, height: h, data }) {
         flat[i] = +(Math.max(change, d(0), d(2)) >= threshold)
       }
     }
+    const pieces = []
     let n = 0
     function visit(i) {
       if (flat[i]) {
@@ -113,7 +147,7 @@ function paperQuads({ width: w, height: h, data }) {
       }
       const count = n
       n = 0
-      if (count < (edge ? Math.sqrt(size) * 0.55 : size * 0.01)) continue
+      if (count < (edge ? Math.sqrt(size) * 0.55 : size * 0.003)) continue
       const right = new Int32Array(h).fill(-1),
         left = new Int32Array(h).fill(w)
       for (let i = 0; i < count; i++) {
@@ -125,7 +159,10 @@ function paperQuads({ width: w, height: h, data }) {
       const points = []
       for (let y = 0; y < h; y++)
         if (right[y] >= 0) points.push({ x: left[y], y }, { x: right[y], y })
-      const hull = enclosingQuad(convexHull(points))
+      const outline = convexHull(points)
+      if (!edge) joinStock(pieces, outline, count, w, h, joined)
+      if (!edge && count < size * 0.01) continue
+      const hull = enclosingQuad(outline)
       if (!hull) continue
       const q = orderQuad(hull),
         area = Math.abs(polygonArea(q))
@@ -136,10 +173,10 @@ function paperQuads({ width: w, height: h, data }) {
         quadAngles(q).some((a) => a < 55 || a > 125)
       )
         continue
-      result.push(q)
+      stock.push(q)
     }
   }
-  return result
+  return { stock, joined }
 }
 
 // A large standalone QR can produce false rectangles within its own modules.
@@ -187,7 +224,7 @@ export function densePage(image, q) {
 // the four refined edges against the image, not just their extrapolated lines.
 function choose(small, g, scored) {
   const candidates = []
-  for (const { q, score, area, clipped } of scored.sort((a, b) => b.score - a.score)) {
+  for (const { q, score, area, clipped, joined } of scored.sort((a, b) => b.score - a.score)) {
     if (score < 0.1) break
     // Hough proposals for the same border often differ by only a pixel.
     if (candidates.some((v) => q.every((p, i) => Math.hypot(p.x - v.q[i].x, p.y - v.q[i].y) < 4)))
@@ -204,11 +241,20 @@ function choose(small, g, scored) {
     // A rectangle bridging two objects usually has a pair of interrupted
     // sides or a T junction instead of an actual corner.
     if (sides.filter((s) => s < 0.52).length >= 2 && worstEnd < 0.24 && extension > 0.45) continue
+    if (joined && (min < 0.27 || mean < 0.67 || ratio < 1.47 || ratio > 2.07)) continue
+    // A long shadow may itself describe a convincing rectangle on the desk.
+    // When corners are incomplete or the shape is unusual, require print.
+    if (area < 0.42 && min < 0.38 && worstEnd < 0.1 && ratio > 1.95) continue
     const likelihood = cropScore(small, corners)
+    if (
+      area < 0.42 &&
+      ((ratio > 1.96 && likelihood < 0.6) || (extension > 0.9 && likelihood < 0.34))
+    )
+      continue
     if (clipped && (likelihood < 0.35 || mean < 0.6)) continue
     if (area < 0.25) {
       if (ratio < 1.44 || ratio > 2.17 || likelihood < 0.1) continue
-      if (area < 0.028 && likelihood < 0.85) continue
+      if (area < 0.028 && (likelihood < 0.92 || ratio < 1.51 || ratio > 1.95)) continue
       if (min < 0.09 || mean < 0.4 || (extension > 0.83 && worstEnd < 0.3)) continue
       if (mean < 0.6 && likelihood < 0.65) continue
     }
@@ -235,7 +281,13 @@ export function locate(image, layout, live = false) {
   const { image: small, scale } = downscale(image, live ? 390 : 680)
   const g = gradients(small),
     scored = []
-  for (const q of paperQuads(small)) {
+  const { stock, joined } = paperQuads(small)
+  for (const q of joined) {
+    const { sides } = sideSupport(g, q, { full: 22, coarse: true })
+    if (Math.min(...sides) > 0.2 && sides.reduce((x, y) => x + y, 0) > 2.5)
+      scored.push({ q, area: Math.abs(polygonArea(q)) / (g.w * g.h), score: 0.62, joined: true })
+  }
+  for (const q of stock) {
     // A tightly framed card can end exactly at the image edge. Do not
     // extend tiny border fragments or use the entire background as stock.
     const clipped = !plausible(q, g.w, g.h)

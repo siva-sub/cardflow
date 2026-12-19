@@ -32,6 +32,59 @@ After adding LICA, overall top-1 classification on the same validation split was
 
 On the doctor-card spot check, the primary name matched the manual reading on 10/10 crops, the printed phone number was present on 9/9 with a number, the expected email was present on 6/10, and 2/3 visible QR codes decoded. This check compared fields after extraction from pre-cropped images; it is not a blind benchmark of the camera. Misread letters in domains, missing @ signs, tiny print and stylized QR codes remain risks.
 
+## Shadows and uneven light (1.7.5)
+
+A sharp shadow can split a card in two even when all four corners are visible. Auto now tries a second outline around neighboring patches of paper. It checks the four sides against the original image and rejects weak joins, including rectangles that continue well beyond their apparent corners. This matters on a desk where a phone shadow can look like a card.
+
+**Training.** The crop scorer saw 8,000 original synthetic patches and a second, shadowed view of each. The casts vary in width, angle, depth, softness and color on both simulated cards and negatives such as keypads and displays. At a 0.5 threshold on 1,600 separate pairs, patch accuracy rose from 89.8% to 92.1% under shadows and from 96.5% to 97.0% without them. The new model is 2,669 bytes. No personal images or contact data went into training.
+
+**Reading text.** The worker estimates the paper brightness in small neighborhoods, smooths the estimate across adjacent tiles and applies a bounded gain only when illumination varies substantially. It works on a temporary copy. Light lettering on dark stock uses the original image for finding lines and reading large headings. The saved photo, QR scan and existing edits do not go through this filter. Very small or large images skip the extra allocation. The OCR and contact-line weights are unchanged.
+
+**Research.** [Tropin et al.](https://arxiv.org/abs/2008.02615) compare candidate document contours using contrast across their borders. [BEDSR-Net](https://openaccess.thecvf.com/content_CVPR_2020/html/Lin_BEDSR-Net_A_Deep_Shadow_Removal_Network_From_a_Single_Document_CVPR_2020_paper.html) estimates the document background and uses paired synthetic examples. [Li et al.](https://arxiv.org/html/2308.14221v4) separate lighting from fine details in high-resolution documents, while [DocShaDiffusion](https://arxiv.org/abs/2507.01422) studies colored shadows and soft masks. These papers informed the experiments. Cardflow does not run their networks, use their training images or synthesize missing characters.
+
+### Paired desk crops
+
+The same 31 synthetic desks (20 single, five multiple and six empty) received four casts each. Each cell counts frames with every visible card matched and no extras, using the geometry criteria below. Empty desks pass only if the detector returns nothing. The camera column uses 550-pixel inputs, not a physical camera. The first set helped tune the checks. The alternate set uses the same desks with new shadow positions, colors and strengths chosen after tuning.
+
+| Lighting | Photo 1.7.4 | Photo 1.7.5 | Camera 1.7.4 | Camera 1.7.5 |
+| --- | ---: | ---: | ---: | ---: |
+| No added cast | 30/31 | 30/31 | 29/31 | 30/31 |
+| Soft diagonal | 27/31 | 28/31 | 26/31 | 27/31 |
+| Hard diagonal | 15/31 | 27/31 | 8/31 | 30/31 |
+| Soft phone shadow | 27/31 | 28/31 | 27/31 | 30/31 |
+| Hard phone shadow | 13/31 | 28/31 | 10/31 | 29/31 |
+| Four casts combined | 82/124 | 111/124 | 71/124 | 116/124 |
+| Alternate casts combined | 87/124 | 116/124 | 75/124 | 113/124 |
+
+Two of the 24 alternate empty-desk camera frames still produced false detections. On the separate development desks without added shadows, both modes passed 23/24 singles, 4/5 groups and 5/5 empty scenes.
+
+### Paired text checks
+
+The offline Chromium worker read 64 synthetic cards under four lighting conditions, with the same extra JPEG encoding for every control. The first 16 were used while developing the correction. The remaining 48 include four cards where phone, email and website must stay empty. We score five fields per card: name, title, phone including prefix, email and website. Case, phone formatting and the web protocol are ignored. These checks start with cropped cards, so they do not measure crop quality.
+
+| Correct fields | First 16: 1.7.4 to 1.7.5 | Other 48: 1.7.4 to 1.7.5 | All 64: 1.7.4 to 1.7.5 |
+| --- | ---: | ---: | ---: |
+| No added cast | 72 to 72 | 232 to 232 | 304 to 304 |
+| Soft edge | 71 to 73 | 233 to 237 | 304 to 310 |
+| Hard edge | 65 to 71 | 213 to 225 | 278 to 296 |
+| Uneven dim light | 72 to 72 | 231 to 234 | 303 to 306 |
+
+Under a hard shadow, the 60 cards with contact details went from 45 to 53 correct emails, 54 to 56 correct phone numbers and 49 to 53 correct websites. Neither version added a phone, mailbox or website to any of the 16 negative views.
+
+These are regression tests, not field accuracy estimates. A missing character in a tiny email address can still change the result, even when the crop is right. The ordinary and mildly blurred 64-card checks matched the 1.7.4 counts below. No test here scores street addresses, glare or motion blur.
+
+```sh
+node tests/train-crop.js --check
+node tests/desk.js
+node tests/shadow-audit.js
+node tests/shadow-audit.js --alternate
+npm run build
+node tests/shadow-ocr.js
+node tests/shadow-ocr.js --rest
+```
+
+To compare readers, pass the path of an extracted older scanner build to either text command. Both runs use the current local contact extractor. For older geometry, run the same audit with the earlier region code and its matching crop weights.
+
 ## Small cards on cluttered desks (1.7.4)
 
 A remote control can supply two strong edges above a small card. The old detector could include the remote, return its display as a second card, or reject a real card that occupied less than 6.5% of the frame. Auto now checks that each proposed border actually reaches its corners and scores the print inside. For small crops it samples the original image at 1.5 times the target resolution before JPEG encoding. Manual grids and the separate overlap review mode keep their existing controls.

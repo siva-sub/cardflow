@@ -237,3 +237,34 @@ export async function lowConfidenceV6(page, lines) {
   }
   return lines
 }
+
+// Full PP-OCRv6 pass over every non-Hangul line (Hangul stays with ko). Used
+// only for suspicious cards as an alternate reading; the first pass is never
+// modified here. The returned lines are copies and the pass stops at the time
+// budget so a slow device cannot hold up the result.
+export async function v6AllPass(page, lines, budgetMs = 4000) {
+  const started = Date.now()
+  const out = []
+  for (const line of lines) {
+    const copy = { ...line }
+    if (line.text && !/\p{Script=Hangul}/u.test(line.text)) {
+      if (Date.now() - started > budgetMs) {
+        out.push(copy)
+        continue
+      }
+      let candidate
+      try {
+        candidate = await infer('v6s', prepare(page, line))
+      } catch (error) {
+        console.warn('Full fallback pass unavailable', error)
+        break
+      }
+      if (candidate.text && Date.now() - started <= budgetMs) {
+        copy.text = candidate.text
+        copy.confidence = candidate.confidence
+      }
+    }
+    out.push(copy)
+  }
+  return out
+}

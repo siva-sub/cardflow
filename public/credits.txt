@@ -1,8 +1,8 @@
 Cardflow model and data credits
 
-Cardflow 1.9.1 · Copyright 2026 Cardflow contributors.
+Cardflow 1.10.0 · Copyright 2026 Cardflow contributors.
 The application and its modified YOLO field and segmentation models are distributed under the GNU Affero General Public License version 3, without warranty. See licenses.txt.
-Source, trainable model states and build instructions: https://github.com/siva-sub/cardflow/tree/v1.9.1
+Source, trainable model states and build instructions: https://github.com/siva-sub/cardflow/tree/v1.10.0
 Cardflow project: https://github.com/siva-sub/cardflow
 Third-party libraries, fonts, OCR models and datasets retain their own licenses.
 
@@ -43,7 +43,7 @@ No dataset images, scans or third-party contact lists are distributed with this 
 
 EATEN synthetic business-card dataset (ICDAR 2019):
 https://github.com/beacandler/EATEN
-Supplied locally by the user. The repository has no explicit licence file. The segmentation weights (1.8.0 through 1.9.1) were trained with EATEN train sprites; EATEN images and text are not distributed. Cardflow’s 1.9.1 false-positive screen, optional logistic verifier and duplicate-matching rules were built from training-only private card scenes, card-free backgrounds and hard-negative crops; they add no third-party model or dataset, and the verifier is disabled by default. A no-EATEN checkpoint is kept locally for a licence-clean rebuild if needed.
+Supplied locally by the user. The repository has no explicit licence file. The segmentation weights (1.8.0 through 1.9.1) were trained with EATEN train sprites; EATEN images and text are not distributed. Cardflow’s false-positive screen, optional logistic verifier, duplicate-matching rules, hard-card OCR retry and visual duplicate check were built from private card scenes, replay crops, training-only backgrounds and hard-negative crops; they add no third-party model or dataset beyond PP-OCRv6 small already credited above, and the verifier is disabled by default. A no-EATEN checkpoint is kept locally for a licence-clean rebuild if needed.
 
 Cardflow front/back side classifier (linear coefficients):
 Trained on 190 human-verified card sides from private user photos and video frames. It uses 18 visual statistics and 13 OCR-derived features; no images or contact text are distributed.

@@ -1,5 +1,6 @@
 import { extract, labels, normalize, parseCode } from './contacts.js'
 import { printedName, storedName } from './printedName.js'
+import { mergeAlternateFields } from './field-ensemble.js'
 
 export const sideKey = (id, side) => (side === 'back' ? `${id}:back` : id)
 
@@ -24,6 +25,26 @@ export function frontOf(card) {
 export function readSide(side, result, region) {
   const { lines, qr, error } = result
   if (error && !lines.length && !qr.length && side.raw) return { ...side, error }
+  let fields = { ...extract(lines, qr, region), ...result.layout?.fields }
+  // Suspicious cards may carry alternate OCR readings (v6s all-lines, negated,
+  // 2x upscale). Merge field by field with validation; the primary reading
+  // stays unless an alternative fails/passes stronger evidence.
+  if (Array.isArray(result.alternates) && result.alternates.length) {
+    try {
+      const alternates = result.alternates
+        .filter((a) => Array.isArray(a.lines) && a.lines.length)
+        .map((a) => {
+          const altLines = [...a.lines].sort((p, q) => (p.y ?? 0) - (q.y ?? 0) || (p.x ?? 0) - (q.x ?? 0))
+          return { kind: a.kind, lines: altLines, fields: extract(altLines, qr, region) }
+        })
+      if (alternates.length) {
+        const merged = mergeAlternateFields({ primary: fields, primaryLines: lines, alternates })
+        if (merged?.fields) fields = merged.fields
+      }
+    } catch {
+      /* alternate merge is optional; keep primary fields */
+    }
+  }
   return {
     ...side,
     ...(result.side
@@ -35,7 +56,7 @@ export function readSide(side, result, region) {
       : {}),
     thumb: result.thumb || side.thumb,
     correctedDegrees: result.degrees || side.correctedDegrees,
-    fields: { ...extract(lines, qr, region), ...result.layout?.fields },
+    fields,
     regions: result.layout?.regions,
     identity: printedName(lines).identity,
     raw: lines.map((l) => l.text).join('\n'),

@@ -321,13 +321,32 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
   // below and a later Save agree on the current list.
   const [exclude, setExclude] = useState(() => (Array.isArray(card.matchExclude) ? card.matchExclude : []))
   const [allowing, setAllowing] = useState(false)
+  // A visual duplicate hint can be dismissed here; keep a local copy so a
+  // later Save agrees with the stored card, like the matching exclusions.
+  const [copy, setCopy] = useState(() =>
+    card.duplicateOf && card.duplicateState ? { of: card.duplicateOf, state: card.duplicateState } : null,
+  )
+  const [detaching, setDetaching] = useState(false)
+  const hadCopy = !!card.duplicateOf
+  const withCopy = (next) => {
+    if (copy?.of)
+      return {
+        ...next,
+        duplicateOf: copy.of,
+        duplicateState: copy.state,
+        ...(card.duplicateScore != null ? { duplicateScore: card.duplicateScore } : {}),
+      }
+    if (!next.duplicateOf && !next.duplicateState && !next.duplicateScore && !(hadCopy && !next.duplicateReviewed)) return next
+    const { duplicateOf: _o, duplicateScore: _s, duplicateState: _t, ...rest } = next
+    return hadCopy && !rest.duplicateReviewed ? { ...rest, duplicateReviewed: true } : rest
+  }
   const withExclude = (next) => {
     if (exclude.length) return { ...next, matchExclude: exclude }
     if (!next.matchExclude?.length) return next
     const { matchExclude: _removed, ...rest } = next
     return rest
   }
-  const draft = () => withExclude(withEdits(card, fields, store.snapshot().settings.region))
+  const draft = () => withCopy(withExclude(withEdits(card, fields, store.snapshot().settings.region)))
   async function allowMatching() {
     if (allowing) return
     setAllowing(true)
@@ -341,10 +360,27 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
       setAllowing(false)
     }
   }
+  async function keepSeparate() {
+    if (detaching) return
+    setDetaching(true)
+    try {
+      await store.detachDuplicate(card.id)
+      setCopy(null)
+      report?.('Kept as a separate scan')
+    } catch {
+      report?.('Could not update this scan. Try again.')
+    } finally {
+      setDetaching(false)
+    }
+  }
   const printed =
     card.back?.identity && !card.front.identity
       ? storedName(card.back.raw)
       : storedName((card.front || card).raw)
+  const original = copy?.of ? store.snapshot().cards.find((c) => c.id === copy.of) : null
+  const originalName = original
+    ? original.fields?.name || storedName(original.raw || '').name || ''
+    : ''
   const [crop, setCrop] = useState(false)
   const [fields, setFields] = useState(card.fields),
     [url, setURL] = useState(),
@@ -502,6 +538,26 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
           )}
         </div>
         <div class="fields">
+          {copy?.of && (
+            <div class="notice match-note copy-note">
+              <Info />
+              <div>
+                <strong>{copy.state === 'high' ? 'Duplicate scan' : 'Possible duplicate'}</strong>
+                <p>
+                  {originalName
+                    ? copy.state === 'high'
+                      ? `This scan shows the same card side as ${originalName}. Both scans are kept.`
+                      : `This scan may show the same card side as ${originalName}. Both scans are kept.`
+                    : copy.state === 'high'
+                      ? 'This scan shows the same card side as an earlier scan. Both scans are kept.'
+                      : 'This scan may show the same card side as an earlier scan. Both scans are kept.'}
+                </p>
+                <button class="link" disabled={detaching} onClick={keepSeparate}>
+                  {detaching ? 'Updating…' : 'Keep as separate scan'}
+                </button>
+              </div>
+            </div>
+          )}
           {exclude.length > 0 && (
             <div class="notice match-note">
               <Info />

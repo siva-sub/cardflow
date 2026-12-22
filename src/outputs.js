@@ -94,7 +94,16 @@ export async function archive(list, sessions, imageFor) {
   const parts = ['{"format":"cardflow/1","sessions":', JSON.stringify(sessions), ',"contacts":[']
   for (const [i, { members, evidence: _evidence, reasons: _reasons, ...contact }] of list.entries()) {
     const sources = []
-    for (const { id, thumb, matchExclude: _excluded, ...card } of members) {
+    for (const {
+      id,
+      thumb,
+      matchExclude: _excluded,
+      duplicateOf: _duplicateOf,
+      duplicateScore: _duplicateScore,
+      duplicateState: _duplicateState,
+      duplicateReviewed: _duplicateReviewed,
+      ...card
+    } of members) {
       if (card.back) {
         const { thumb: frontThumb, ...front } = card.front
         const { thumb: backThumb, ...back } = card.back

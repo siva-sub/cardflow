@@ -704,6 +704,18 @@ p {
   font-size: 12px;
   gap: 5px;
 }
+/* Visual duplicate hint from the crop matcher; deliberately distinct from the
+   blue contact-match tag and the amber "review" reason chips. */
+.tag.copy {
+  background: #fff3dc;
+  color: #8a5300;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.tag.copy.possible {
+  background: #eef1f6;
+  color: #52617a;
+}
 .caption {
   text-align: left;
   color: #526487;

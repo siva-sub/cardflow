@@ -273,6 +273,64 @@ On the final 1.9.1 build the browser upload path (e12-384, decode 0.30, accept 0
 
 The review's section 11 recommends, in order: a post-hoc proposal verifier with an FP memory bank; containment-aware fragment/merge consolidation; precision-first entity resolution with evidence weights, vetoes and overrides; capture/batch dedup; an ER evaluation harness and user overrides; risk-controlled calibration; and an active-learning loop. 1.9.1 implements the conservative front of (1), the core of (3) and (5), and a limited part of (4). The learned verifier, memory bank, containment-aware consolidation, risk calibration and larger gold sets remain future work.
 
+## 1.10.0: targeted hard-card OCR, dense-recall evaluation and visual duplicate tags
+
+This sprint followed the two gaps left by 1.9.1: hard business cards that stay one field away from exact, and duplicate captures in moving piles. Dense/occluded recall was evaluated first and deliberately not changed. The research review is [section 12](docs/CARD-TRAINING-RESEARCH.md#12-next-steps-denseoccluded-recall-visual-duplicate-identity-and-hard-card-ocr-retry) (603 lines, 171 sources).
+
+### Hard-card OCR retry
+
+A budgeted second pass now runs only when the first read shows a concrete symptom. The trigger is pure JavaScript (under 1 ms): name short/company-like/trailing CJK, title fragment, email/website mismatch, address with `@` or missing postcode, missing contacts. On the 42 verified sides, 5 of 42 triggered (11.9%). Only those cards run alternates: PP-OCRv6 all non-Hangul lines, a negated pass, and a 2x pass when the first read is weak or missing a name/company; passes run in parallel with an 8 s per-pass timeout and the store's existing 45 s timeout is unchanged. The 37 non-triggered sides run no extra OCR and produce identical fields and raw text.
+
+On the 42 verified fronts (same OCR baseline as 1.9.1):
+
+| Metric | 1.9.1 | 1.10.0 |
+| --- | ---: | ---: |
+| Exact full contact | 23/42 (54.8%) | **28/42 (66.7%)** |
+| Exact without address | 28/42 (66.7%) | **31/42 (73.8%)** |
+| Name TP / F1 | 35 / .833 | **37 / .881** |
+| Title TP / F1 | 39 / .951 | **41 / 1.000** |
+| Company TP / F1 | 30 / .811 | **32 / .865** |
+| Phone TP / F1 | 54 / .964 | **55 / .973** |
+| Email TP / F1 | 40 / .941 | **41 / .965** |
+| Website TP / F1 | 25 / .847 | **27 / .915** |
+| Address TP / F1 | 26 / .743 | **31 / .886** |
+| Notes TP / F1 | 51 / .723 | **54 / .755** |
+
+Newly exact: `0002`, `0004`, `0009`, `0021` and `0037`. All 23 previously exact sides remain exact; field TP never dropped on any of the 42 sides. `0037` now also matches notes exactly. The retry uses field-level validators, not wholesale replacement: address by postcode/state/line evidence, email local-part evidence, website by email domain and one-glyph repair, name repair (`Aaro nJBugg` to `Aaron J Bugg`, mixed-script `Jun Ha Park 박준하` to Latin name plus Korean alias in notes), company only with legal-form evidence, phone only when the primary is empty/invalid, and notes union with Korean/Japanese script names. Hangul lines stay with the Korean recognizer; non-Hangul alternates never replace Hangul.
+
+Latency: normal cards do not run alternates. Measured triggered cards under load were `0002` 4.6 s, `0004` 13.6 s (primary 4.5 s plus negated pass; 12.8 s at lighter load), `0009` 4.4 s, `0021` 1.5 s, `0037` 3.8 s. The 42-side harness took 29 s versus 14 s before with parallel workers; normal-side median was 0.98 s versus 0.73 s baseline (noise, no extra passes). Because the queue is serial, a hard card holds later cards for up to ~14 s; the 45 s store timeout remains safe. Remaining hard sides are `0003`, `0011`, `0012`, `0013`, `0015`, `0023`, `0026`, `0030`, `0034`, `0035`, `0038`, `0039`, `0040`, `0041`; `0034` is still OCR-limited and `0013` was not triggered.
+
+### Dense and occluded recall: evaluated, not changed
+
+The 1.10.0 attempt tested resolution, tiling and wrapper coverage on the clean 14-photo holdout and `144822`/`144536`. The current e12-384 path and the new false-positive screen are kept unchanged because no alternative was clean.
+
+| Policy | Holdout rows / covered / FP / FN | 144822 rows / covered / FP / FN | Other effects | Cost |
+| --- | --- | --- | --- | --- |
+| **e12-384 (shipped)** | **35 / 34 / 1 / 10** | **14 / 13 / 1 / 8** | `144634` 8/0; `144536` 1/2 | 437 ms worker median |
+| e12-512 full+CLAHE | 41 / 37 / 4 / 7 | 18 / 16 / 3 / 5 | `144634` 8/0; `150936` +1 FP; `144534` +1 DUP | 689 ms median, 401 ms/view pure ORT |
+| e12-512 accept .50 | 38 / 34 / 3 / 10 | drops real low-score cards | cannot clean FPs by threshold alone | 689 ms |
+| e12-512 + 3x3 tiles | 54 / 38 / 7 / 6 (9 DUP) | 24 / 17 / 6 / 4 | `144634` 10 rows (2 DUP); `144534` 4 rows (3 DUP) | 5.5 s on 144822 |
+| e12-640 wrapper | 52 / 38 / 13 / 6 (cov_any 44/44) | 25 / 15 / 9 / 6 | `150936` 4 rows/3 FP | worker scan closes the page |
+| e12-768 wrapper | 51 / 36 / 12 / 8 (cov_any 42/44) | 24 / 14 / 8 / 7 | `150936` 3 FP | worker scan closes the page |
+
+The high-resolution runs mostly add overlapping or fragment detections, especially the huge right-edge keyboard/garment patch on 144822 and the low-fill fragment on 150936; 640/768 exports are valid and ORT Web warms in about 445 ms, but a worker scan closes the Chromium page, consistent with a prototype/memory blow-up at 160/192 grid resolution. The closest clean recipe, simulated only, is 512 plus three dense-only false-positive rules (large low-score background, tiny low-fill near-edge patch, fragment score<0.65): 144822 would be 17 rows / 16 covered / 1 unmatched FP / 4 FN, exact-13 and manual-5 with 0 FP/DUP, behind a trigger of at least 8 cards and median diagonal/long side below 0.32. It needs train-only rule validation and card-quality changes, so it is documented as the first dense follow-up, not shipped.
+
+`144536` side-0043 is a thin top-edge strip (about 4% of frame height). 384 and 512 miss it; the 640 wrapper detects both cards (scores .79 and .42), but 640 also produces 25 rows/9 FP on 144822 and 4 rows/3 FP on 150936 and crashes the worker. It is resolution-bound, not fixable by a small tweak in this sprint. No retraining was run: 1.9.0 dense/negative-heavy recipes already lost recall, and the inference experiments showed label/mask-splitting and memory work must come first. The review's D1-D5 plan (verified dense visible masks, coverage-aware fusion, balanced 640/768 retrain, mask splitting, targeted side-0043) is the next dense path.
+
+### Visual duplicate tags for moving piles
+
+A browser-feasible visual identity module was built and evaluated on 407 private replay crops (151012, 153156, 151307-e2, 153505), with SIFT/RANSAC-derived same-side pairs as ground truth. The cascade uses FAST-9 corners, steered 256-bit BRIEF descriptors, Hamming ratio matching, a RANSAC similarity transform, aligned NCC and spread/overlap gates.
+
+On 151012's 338 crops: 573 of 933 strong same-side pairs reach HIGH (61.4%) and 92 more reach MEDIUM (71.3% total); only 1 of 900 clean different-card pairs reaches HIGH (0.1%), and visual review showed that pair was the same physical card missed by SIFT, so 0 verified false merges. Of 544 weak-SIFT pairs (same-side missed by strong ground truth or same-template/shared blocks), 123 reach HIGH; a review of the 24 lowest-margin hard matches found 24/24 same physical side and no template merge on real data. However, synthetic same-template colleagues (same layout, logo, company and band, different name/email/phone) all scored HIGH (4/4, NCC .84-.96, 42-176 inliers). **Auto-fold or skipping OCR is therefore unsafe**, and the release ships **mark-only**: HIGH shows a `Duplicate` tag and stores `duplicateOf`; MEDIUM shows `Possible duplicate`; nothing is folded, skipped, or copied, and originals are kept. Review can clear the tag (`Keep as separate scan`); archives strip duplicate metadata; the contact `Match` tag and Matching scans behaviour are unchanged.
+
+Projected effect (rows unchanged): the 1.9.1 46-row 151012 run gets about 9 HIGH and 4 MEDIUM marks (37 roots if HIGH were folded, against about 30 actual unique sides); the base 67-row run gets 9 HIGH + 10 MEDIUM (58); 151307-e2 base 11 gets 2 HIGH; 153156 base 6 gets 1 HIGH; 153505's two-row case was not available. Rows stay at 46 because the remaining repeats are disjoint-view crops (for example a header crop and an address crop of the same card) or fragments with no shared visual content; OCR/contact matching and a review UI are the right layer for those. The target of 30-35 rows is not reached by visual matching alone. Cost is p50 14.8 ms and p95 24.4 ms per crop at 320 px, p50 4.5 ms per pair; a session with 20-30 candidates adds 0.1-0.25 s deferred while idle, and a worst case of 40 candidates about 0.4 s. Signatures are about 95-121 KB, kept in an in-memory recent-session cache, never persisted or exported.
+
+On the final 1.10.0 build: 134 unit tests pass; the full browser battery passes (regions, orientation, outputs, languages, browser, matching-ui, duplicate-ui, sides, visual, overlap, multi-card, camera-replay, photo-export, photos, updates, install, sort, deployment, real-fields); upgrade from 1.9.1 preserves saved fields and photos. Upload counts are unchanged from 1.9.1: `144822` 14 rows covering 15 cards with 0 unmatched FP/DUP, `144634` 8, `144534` 1, `150936` 1, `144536` 1, `144655` 1, `150803` 1; upload-to-saved ranged 1.6-2.8 s. Idle replay on this build saved `153156` 9 rows (three pending; 6 in the 1.9.1 run, replay timing variance and duplicate tags mark repeats), `153505` 1, `151307-e2` 9, and `151012` 40 rows with 38 pending (4 skipped frames, load 5.2), versus 46 rows in 1.9.1; the pending count reflects the targeted hard-card retries on some pile captures. No page or worker errors were reported.
+
+### Literature and limits
+
+The review's section 12 ranks: verified dense visible masks; coverage-aware dense fusion and density crops plus targeted side-0043; balanced 640/768 retraining; a visual duplicate cascade with template discrimination and review; budgeted hard-card OCR retry; offline PP-OCRv6 medium/PaddleOCR-VL audit and risk calibration; side-0043 review recovery. 1.10.0 implements the budgeted OCR retry (the target was 25-26 exact and the result is 28) and the mark-only front of visual duplicate identity; dense recall, auto-fold, template classification and the offline auditor remain future work. Fields are evaluated on 42 fronts; there are no backs in that set. The OCR retry still leaves 14 sides non-exact, and no new real duplicate labels were added beyond the replay crops.
+
 ## Historical line classification on the supplied split
 
 A subsequent audit found three byte-identical images present in both the original training and validation sets. The historical numbers below use the supplied split, not an independent holdout. See the [grouped comparison](FIELD-DETECTION.md) for the current experiment.

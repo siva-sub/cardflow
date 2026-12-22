@@ -80,14 +80,18 @@ await site(async (page, url) => {
   await rowCount(2)
   assert.equal(await listRows().filter({ hasText: '2 scans' }).count(), 1)
 
-  // The archive keeps the contact split and never ships matchExclude.
+  // The archive keeps the contact split and never ships matching or visual
+  // duplicate metadata.
   await click('Export')
   const download = page.waitForEvent('download')
   await page.getByText('Full scan archive', { exact: true }).click()
   const archive = JSON.parse(await readFile(await (await download).path(), 'utf8'))
   assert.equal(archive.contacts.length, 2)
   assert.equal(archive.contacts.flatMap((c) => c.sources).length, 3)
-  assert.doesNotMatch(JSON.stringify(archive), /matchExclude|"evidence"|"reasons"/)
+  assert.doesNotMatch(
+    JSON.stringify(archive),
+    /matchExclude|"evidence"|"reasons"|duplicateOf|duplicateState|duplicateScore|duplicateReviewed/,
+  )
 
   // The separated scan can be allowed to match again from Review.
   const single = listRows().filter({ hasNotText: 'scans' })

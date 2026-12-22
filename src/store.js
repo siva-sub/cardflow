@@ -1,6 +1,7 @@
 import { refreshIdentity } from './contacts.js'
 import { sideKey, frontOf, readSide, withSides } from './sides.js'
 import { photo, fromFile } from './capture.js'
+import { cropSignature, findCropMatch } from './crop-match.js'
 
 // Keep thumbnails in the index; larger JPEGs are fetched only on demand.
 const key = `cardflow:${new URL('.', location.href).pathname}`
@@ -96,16 +97,45 @@ export async function rename(session, name) {
 }
 export async function remove(cards, session) {
   const ids = new Set(cards.map((c) => c.id))
+  const updated = new Map()
   await commit(['cards', 'images', 'sessions'], (store) => {
-    for (const id of ids) {
-      store('cards').delete(id)
-      store('images').delete(id)
-      store('images').delete(sideKey(id, 'back'))
+    const all = store('cards').getAll()
+    all.onsuccess = () => {
+      const remaining = all.result.filter((c) => !ids.has(c.id))
+      const remainingIds = new Set(remaining.map((c) => c.id))
+      // Removing the original of a visual duplicate group: promote the
+      // earliest remaining copy to be the new original and point the other
+      // copies at it, so no scan is left pointing at a deleted card. Never
+      // repoint to an unrelated card.
+      for (const removedId of ids) {
+        const copies = remaining
+          .filter((c) => c.duplicateOf === removedId && !updated.has(c.id))
+          .sort((a, b) => a.time - b.time)
+        if (!copies.length) continue
+        const [root, ...rest] = copies
+        const { duplicateOf: _o, duplicateScore: _s, duplicateState: _t, duplicateReviewed: _r, ...rootCard } = root
+        updated.set(root.id, rootCard)
+        for (const copy of rest) updated.set(copy.id, { ...copy, duplicateOf: root.id })
+      }
+      // A copy whose original is already gone stays a normal scan, flagged so
+      // a later capture cannot silently re-tag it.
+      for (const card of remaining) {
+        if (updated.has(card.id) || !card.duplicateOf || remainingIds.has(card.duplicateOf)) continue
+        const { duplicateOf: _o, duplicateScore: _s, duplicateState: _t, ...rest } = card
+        updated.set(card.id, { ...rest, duplicateReviewed: true })
+      }
+      for (const next of updated.values()) store('cards').put(next, next.id)
+      for (const id of ids) {
+        store('cards').delete(id)
+        store('images').delete(id)
+        store('images').delete(sideKey(id, 'back'))
+      }
+      if (session) store('sessions').delete(session.id)
     }
-    if (session) store('sessions').delete(session.id)
   })
+  for (const id of ids) cropSigs.delete(id)
   publish({
-    cards: data.cards.filter((c) => !ids.has(c.id)),
+    cards: data.cards.filter((c) => !ids.has(c.id)).map((c) => updated.get(c.id) || c),
     sessions: data.sessions.filter((s) => s.id !== session?.id),
   })
   if (!active()) await newSession()
@@ -181,16 +211,143 @@ export async function allowMatching(cardId) {
   })
   if (updated.size) publish({ cards: data.cards.map((c) => updated.get(c.id) || c) })
 }
+
+// "Keep as separate scan" in Review: forget the visual hint and remember that
+// this card was deliberately kept apart, so a later capture never re-tags it.
+export async function detachDuplicate(cardId) {
+  let next
+  await commit(['cards'], (store) => {
+    const cards = store('cards')
+    const op = cards.get(cardId)
+    op.onsuccess = () => {
+      const card = op.result
+      if (!card || !card.duplicateOf) return
+      const { duplicateOf: _o, duplicateScore: _s, duplicateState: _t, ...rest } = card
+      next = { ...rest, duplicateReviewed: true }
+      cards.put(next, cardId)
+    }
+  })
+  if (next) publish({ cards: data.cards.map((c) => (c.id === cardId ? next : c)) })
+}
+
+// ---- visual duplicate hints (crop-level, mark-only) ------------------------
+// Moving piles re-capture the same card side a few seconds later. A compact
+// signature lets the new row point at the earliest original with the same
+// visual identity. This is only a hint: rows and images are always kept, OCR
+// still runs, and nothing is folded or copied. Signatures stay in memory (one
+// per crop captured this page load, roughly 100 KB each) and never enter the
+// database or exports.
+const cropSigs = new Map()
+const COPY_LIMIT = 60
+const COPY_CANDIDATES = 40
+const COPY_WINDOW_MS = 10 * 60 * 1000
+
+function signatureFor(canvas) {
+  try {
+    const w0 = canvas.width,
+      h0 = canvas.height
+    if (!w0 || !h0) return null
+    const s = 320 / Math.max(w0, h0)
+    const w = Math.max(1, Math.round(w0 * s)),
+      h = Math.max(1, Math.round(h0 * s))
+    const small = document.createElement('canvas')
+    small.width = w
+    small.height = h
+    const ctx = small.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(canvas, 0, 0, w, h)
+    return cropSignature(ctx.getImageData(0, 0, w, h))
+  } catch {
+    return null
+  }
+}
+
+function rememberCrop(cardId, sid, time, sig) {
+  if (!sig) return
+  cropSigs.set(cardId, { sid, time, sig })
+  if (cropSigs.size <= COPY_LIMIT) return
+  const old = [...cropSigs.entries()].sort((a, b) => a[1].time - b[1].time)
+  for (const [id] of old.slice(0, cropSigs.size - COPY_LIMIT)) cropSigs.delete(id)
+}
+
+// One signature per duplicate root: rows that already point at an original
+// must not become the runner-up and shrink the HIGH-tier margin.
+function rootCandidates(sid, excludeId, time) {
+  const out = []
+  for (const [cardId, entry] of cropSigs) {
+    if (cardId === excludeId || entry.sid !== sid || time - entry.time > COPY_WINDOW_MS) continue
+    const card = data.cards.find((c) => c.id === cardId)
+    if (!card || card.duplicateOf) continue
+    out.push({ cardId, time: entry.time, sig: entry.sig })
+  }
+  out.sort((a, b) => a.time - b.time)
+  return out.slice(-COPY_CANDIDATES)
+}
+
+let copyQueue = Promise.resolve()
+function queueDuplicateCheck(cardId, sid, time, sig) {
+  if (!sig) return
+  const run = () => {
+    copyQueue = copyQueue
+      .then(() => markDuplicate(cardId, sid, time))
+      .catch((e) => console.warn('Duplicate check unavailable', e))
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1500 })
+  else setTimeout(run, 40)
+}
+
+async function markDuplicate(cardId, sid, time) {
+  const entry = cropSigs.get(cardId)
+  if (!entry) return
+  const card = data.cards.find((c) => c.id === cardId)
+  if (!card || card.duplicateOf || card.duplicateReviewed) return
+  const candidates = rootCandidates(sid, cardId, time)
+  if (!candidates.length) return
+  let result
+  try {
+    result = findCropMatch(
+      candidates.map((c) => c.sig),
+      entry.sig,
+    )
+  } catch {
+    return
+  }
+  if (!result || !result.tier || result.tier === 'none') return
+  const target = candidates[result.index]
+  if (!target || target.cardId === cardId) return
+  let next
+  await commit(['cards'], (store) => {
+    const cards = store('cards')
+    const op = cards.get(cardId)
+    op.onsuccess = () => {
+      const stored = op.result
+      if (!stored || stored.duplicateOf || stored.duplicateReviewed) return
+      next = {
+        ...stored,
+        duplicateOf: target.cardId,
+        duplicateState: result.tier,
+        duplicateScore: Math.round((result.score || 0) * 1000) / 1000,
+      }
+      cards.put(next, cardId)
+    }
+  })
+  if (next) publish({ cards: data.cards.map((c) => (c.id === cardId ? next : c)) })
+}
+
 export async function capture(canvas, sid = active().id) {
   const time = Date.now()
   const { blob, thumb } = await photo(canvas)
   if (!data.sessions.some((s) => s.id === sid)) throw new Error('Session closed')
+  // Signature extraction is cheap (~15 ms); the candidate comparison runs
+  // after the row is saved so capture and OCR timing stay unchanged.
+  const sig = signatureFor(canvas)
   const card = { id: uid(), sid, time, thumb, fields: {}, qr: [], raw: '', pending: true }
   await commit(['cards', 'images'], (store) => {
     store('cards').put(card, card.id)
     store('images').put(blob, card.id)
   })
   publish({ cards: [card, ...data.cards] })
+  rememberCrop(card.id, sid, time, sig)
+  queueDuplicateCheck(card.id, sid, time, sig)
   processNext()
   return card.id
 }
@@ -307,8 +464,7 @@ async function processNext() {
         next.pending = true
         next.pendingSide = 'back'
       }
-      if (result.image) await replaceImage(next, result.image, key)
-      else await save(next)
+      await persistRead(next, result.image, key)
     }
   } catch (e) {
     console.error(e)
@@ -316,6 +472,36 @@ async function processNext() {
   } finally {
     running = false
   }
+}
+
+// Persist an OCR result without dropping a visual-duplicate hint that landed
+// while recognition was running: merge duplicate metadata from the stored
+// copy inside the same write transaction.
+async function persistRead(next, image, key) {
+  let saved
+  await commit(image ? ['cards', 'images'] : ['cards'], (store) => {
+    const cards = store('cards')
+    const op = cards.get(next.id)
+    op.onsuccess = () => {
+      const stored = op.result
+      if (!stored) return
+      const out = { ...next }
+      if (stored.duplicateOf) {
+        out.duplicateOf = stored.duplicateOf
+        out.duplicateState = stored.duplicateState
+        if (stored.duplicateScore != null) out.duplicateScore = stored.duplicateScore
+      } else {
+        delete out.duplicateOf
+        delete out.duplicateState
+        delete out.duplicateScore
+      }
+      if (stored.duplicateReviewed) out.duplicateReviewed = true
+      saved = out
+      cards.put(out, out.id)
+      if (image) store('images').put(image, key)
+    }
+  })
+  if (saved) publish({ cards: data.cards.map((c) => (c.id === next.id ? saved : c)) })
 }
 
 async function replaceImage(card, blob, key) {

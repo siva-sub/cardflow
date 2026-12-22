@@ -5,7 +5,9 @@ import * as ort from './ort.wasm.min.mjs'
 import { retryType, recoveredText } from './contact-lines.js'
 import { upright } from './upright.js'
 import { readingLight } from './lighting.js'
-import { multilingual, warmScripts, lowConfidenceV6 } from './scripts.js'
+import { multilingual, warmScripts, lowConfidenceV6, v6AllPass } from './scripts.js'
+import { extract } from './contacts.js'
+import { needsAlternateOcr } from './field-ensemble.js'
 import { detectFields } from './detect-fields.js'
 import { sideFromCanvas, refineSide } from './card-side.js'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
@@ -156,7 +158,7 @@ async function recognize(batch, { rec, chars }) {
   })
 }
 
-async function readText(original, engine, mode) {
+async function readText(original, engine, mode, opts = {}) {
   const { page, detector, reversed } = readingLight(original)
   // A card has much larger text relative to its width than a full page.
   const scale = 768 / Math.max(page.width, page.height)
@@ -233,12 +235,33 @@ async function readText(original, engine, mode) {
       console.warn('Low-confidence recognizer unavailable', error)
     }
   }
-  return result.filter((l) => l.text).sort((a, b) => a.y - b.y || a.x - b.x)
+  // Suspicious cards get a full non-Hangul PP-OCRv6 reading as a separate
+  // alternate. Normal cards pay only a pure-JS trigger check.
+  let v6all
+  if (mode === 'auto' && opts.alternates !== false) {
+    try {
+      const trigger = needsAlternateOcr(extract(result, []), result)
+      // A short garbage name beside an email/website mismatch is recovered by
+      // the negated pass's split-name join; skip the full v6s pass there to keep
+      // the worst hard card near ~12 s (the 42-side eval keeps its exact fields).
+      const negNameOnly =
+        trigger.reasons.includes('name-short') && trigger.reasons.includes('email-website-mismatch')
+      if (trigger.triggered && !negNameOnly) v6all = await v6AllPass(page, result)
+    } catch {
+      /* optional alternate pass */
+    }
+  }
+  const out = result.filter((l) => l.text).sort((a, b) => a.y - b.y || a.x - b.x)
+  if (v6all)
+    out.alternates = [
+      { kind: 'v6s-all', lines: v6all.filter((l) => l.text).sort((a, b) => a.y - b.y || a.x - b.x) },
+    ]
+  return out
 }
 
-async function recognizePage(page, fixed, mode) {
+async function recognizePage(page, fixed, mode, opts = {}) {
   const engine = await (models ??= loadModels())
-  const read = (input) => readText(input, engine, mode)
+  const read = (input) => readText(input, engine, mode, opts)
   if (fixed) return { lines: await read(page) }
   const turn = async (input) => {
     const ctx = new OffscreenCanvas(768, 768).getContext('2d')
@@ -298,6 +321,7 @@ self.onmessage = async ({ data }) => {
         ctx.canvas,
         data.fixed || data instanceof Blob,
         data instanceof Blob ? 'latin' : data.mode,
+        data.alternates === false ? { alternates: false } : undefined,
       ),
     ])
     const qr = [...new Set(codes.value?.map((c) => c.text).filter(Boolean) ?? [])]
@@ -310,6 +334,80 @@ self.onmessage = async ({ data }) => {
       .filter(Boolean)
       .join(' and ')
     if (error) console.error(error, codes.reason, text.reason)
+    // Suspicious cards: run a negated retry (and a 2x upscale when the first
+    // pass is weak) in parallel, with a per-pass timeout and a small total
+    // budget. Alternates are separate readings; the store merges them field by
+    // field. Normal cards take none of these passes.
+    const alternates = [...(text.value?.lines?.alternates ?? [])]
+    const withTimeout = (promise, ms) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Alternate OCR timeout')), ms)),
+      ])
+    let altBudget = 0
+    if (
+      text.status === 'fulfilled' &&
+      data.mode === 'auto' &&
+      data.alternates !== false &&
+      !(data instanceof Blob) &&
+      !data.fixed
+    ) {
+      try {
+        const lines1 = text.value.lines
+        const fields1 = extract(lines1, qr)
+        if (needsAlternateOcr(fields1, lines1).triggered) {
+          const t0 = Date.now()
+          const base = ctx.canvas
+          const jobs = []
+          // Negated page: recovers light-on-dark / embossed and low-contrast text.
+          jobs.push(
+            (async () => {
+              try {
+                const neg = new OffscreenCanvas(base.width, base.height)
+                const nctx = neg.getContext('2d')
+                nctx.drawImage(base, 0, 0)
+                nctx.globalCompositeOperation = 'difference'
+                nctx.fillStyle = '#ffffff'
+                nctx.fillRect(0, 0, neg.width, neg.height)
+                const alt = await withTimeout(
+                  recognizePage(neg, false, 'auto', { alternates: false }),
+                  8000,
+                )
+                if (alt.lines?.length) alternates.push({ kind: 'neg', lines: alt.lines })
+              } catch {
+                /* optional alternate */
+              }
+            })(),
+          )
+          const confs = lines1.filter((l) => l.text).map((l) => l.confidence ?? 0)
+          const mean = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0
+          if (mean < 0.85 || !fields1.name || !fields1.company) {
+            jobs.push(
+              (async () => {
+                try {
+                  const up = new OffscreenCanvas(base.width * 2, base.height * 2)
+                  const uctx = up.getContext('2d')
+                  uctx.imageSmoothingEnabled = true
+                  uctx.imageSmoothingQuality = 'high'
+                  uctx.drawImage(base, 0, 0, up.width, up.height)
+                  const alt = await withTimeout(
+                    recognizePage(up, false, 'auto', { alternates: false }),
+                    8000,
+                  )
+                  if (alt.lines?.length) alternates.push({ kind: 'up2', lines: alt.lines })
+                } catch {
+                  /* optional alternate */
+                }
+              })(),
+            )
+          }
+          await Promise.all(jobs)
+          altBudget = Date.now() - t0
+        }
+      } catch {
+        /* triggers are best-effort; the primary read is unaffected */
+      }
+    }
     let layout
     if (data.blob && data.visual !== false && text.value?.lines.length > 1) {
       try {
@@ -339,6 +437,23 @@ self.onmessage = async ({ data }) => {
       side: finalSide?.side,
       sideConfidence: finalSide?.confidence,
       sideSource: finalSide?.source,
+      ...(alternates.length
+        ? {
+            alternates: alternates.map((a) => ({
+              kind: a.kind,
+              lines: [...a.lines]
+                .sort((p, q) => (p.y ?? 0) - (q.y ?? 0) || (p.x ?? 0) - (q.x ?? 0))
+                .map(({ text, x, y, w: width, h, confidence }) => ({
+                  text,
+                  x,
+                  y,
+                  w: width,
+                  h,
+                  confidence,
+                })),
+            })),
+          }
+        : {}),
     })
   } catch (error) {
     console.error(error)

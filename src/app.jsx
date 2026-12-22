@@ -77,6 +77,14 @@ function CardRow({ card, open, duplicate }) {
         <LoaderCircle class="spin" />
       ) : (
         <>
+          {card.duplicateOf && card.duplicateState && (
+            <small
+              class={`tag copy${card.duplicateState === 'high' ? '' : ' possible'}`}
+              title="Visual match with an earlier scan"
+            >
+              {card.duplicateState === 'high' ? 'Duplicate' : 'Possible duplicate'}
+            </small>
+          )}
           {duplicate && <small class="tag">Match</small>}
           {!card.back && card.predictedSide === 'back' && <small class="tag">Back?</small>}
           {card.back && <FlipHorizontal2 class="qr" size={17} aria-label="Both sides" />}

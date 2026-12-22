@@ -246,7 +246,10 @@ async function readText(original, engine, mode, opts = {}) {
       // the worst hard card near ~12 s (the 42-side eval keeps its exact fields).
       const negNameOnly =
         trigger.reasons.includes('name-short') && trigger.reasons.includes('email-website-mismatch')
-      if (trigger.triggered && !negNameOnly) v6all = await v6AllPass(page, result)
+      if (trigger.triggered && !negNameOnly) {
+        const alt = await v6AllPass(page, result)
+        if (alt?.complete) v6all = alt
+      }
     } catch {
       /* optional alternate pass */
     }
@@ -355,12 +358,23 @@ self.onmessage = async ({ data }) => {
       try {
         const lines1 = text.value.lines
         const fields1 = extract(lines1, qr)
-        if (needsAlternateOcr(fields1, lines1).triggered) {
+        const trigger1 = needsAlternateOcr(fields1, lines1)
+        if (trigger1.triggered) {
           const t0 = Date.now()
           const base = ctx.canvas
           const jobs = []
+          // A complete v6s-all already recovers clean glyphs for mismatch-only
+          // cards; run the negated pass too only when the name itself is broken
+          // or the address carries a stray symbol (or v6s-all was unavailable).
+          const v6sReady = alternates.some((a) => a.kind === 'v6s-all')
+          const negNeeded =
+            !v6sReady ||
+            trigger1.reasons.includes('name-trailing-cjk') ||
+            trigger1.reasons.includes('name-short') ||
+            trigger1.reasons.includes('address-at-sign')
           // Negated page: recovers light-on-dark / embossed and low-contrast text.
-          jobs.push(
+          if (negNeeded)
+            jobs.push(
             (async () => {
               try {
                 const neg = new OffscreenCanvas(base.width, base.height)

@@ -242,29 +242,38 @@ export async function lowConfidenceV6(page, lines) {
 // only for suspicious cards as an alternate reading; the first pass is never
 // modified here. The returned lines are copies and the pass stops at the time
 // budget so a slow device cannot hold up the result.
-export async function v6AllPass(page, lines, budgetMs = 4000) {
+export async function v6AllPass(page, lines, budgetMs = 9000) {
   const started = Date.now()
   const out = []
+  let complete = true
   for (const line of lines) {
     const copy = { ...line }
     if (line.text && !/\p{Script=Hangul}/u.test(line.text)) {
+      // A partial pass is worse than none: it mixes v6s lines with primary
+      // lines and depends on device load. Stop and report incomplete instead.
       if (Date.now() - started > budgetMs) {
-        out.push(copy)
-        continue
+        complete = false
+        break
       }
       let candidate
       try {
         candidate = await infer('v6s', prepare(page, line))
       } catch (error) {
         console.warn('Full fallback pass unavailable', error)
+        complete = false
         break
       }
-      if (candidate.text && Date.now() - started <= budgetMs) {
+      if (Date.now() - started > budgetMs) {
+        complete = false
+        break
+      }
+      if (candidate.text) {
         copy.text = candidate.text
         copy.confidence = candidate.confidence
       }
     }
     out.push(copy)
   }
+  out.complete = complete
   return out
 }

@@ -22,6 +22,7 @@ import {
   TriangleAlert,
   Trash2,
   Image as Picture,
+  Check,
 } from 'lucide-preact'
 import { CameraView } from './Camera.jsx'
 import { PairScan } from './PairScan.jsx'
@@ -53,11 +54,68 @@ const subtitle = (f) =>
 const when = (time) => new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 const plural = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
 
-function CardRow({ card, open, duplicate }) {
+function SelectBox({ checked }) {
+  return (
+    <span class={`select-box${checked ? ' on' : ''}`} aria-hidden="true">
+      {checked && <Check size={14} />}
+    </span>
+  )
+}
+
+function BulkBar({ count, total, onAll, onClear, onDelete, onDone }) {
+  return (
+    <div class="bulk-bar" role="toolbar" aria-label="Selection actions">
+      <span class="bulk-count" role="status">
+        {count} selected
+      </span>
+      <button class="btn small" disabled={!total || count === total} onClick={onAll}>
+        Select all
+      </button>
+      <button class="btn small" disabled={!count} onClick={onClear}>
+        Clear
+      </button>
+      <button class="btn small danger" disabled={!count} onClick={onDelete}>
+        <Trash2 size={15} />
+        Delete
+      </button>
+      <button class="btn small" onClick={onDone}>
+        Done
+      </button>
+    </div>
+  )
+}
+
+function DeleteSelected({ kind, count, scans, busy, error, close, confirm }) {
+  const contacts = kind === 'contacts'
+  const noun = contacts ? 'contact' : 'scan'
+  const title = `Delete ${count} selected ${noun}${count === 1 ? '' : 's'}?`
+  return (
+    <Dialog title={title} close={close}>
+      <p>
+        {contacts
+          ? `This permanently deletes ${plural(scans)} across ${count} selected contact${count === 1 ? '' : 's'}, including photos and edits, from this device. This cannot be undone.`
+          : `This permanently deletes ${plural(scans)}, including photos and edits, from this device. This cannot be undone.`}
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <div class="actions">
+        <button class="btn" disabled={busy} onClick={close}>
+          Cancel
+        </button>
+        <button class="btn danger" disabled={busy} onClick={confirm}>
+          {busy ? 'Deleting…' : `Delete ${count} ${noun}${count === 1 ? '' : 's'}`}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+function CardRow({ card, open, duplicate, selecting = false, selected = false, onToggle }) {
   const contactQR = card.qr.map(qrKind).find((kind) => kind === 'vCard' || kind === 'MECARD')
   const needsReview = card.error || (!card.fields.email && !card.fields.phone && !card.qr.length)
-  return (
-    <button class="row card-row" disabled={card.pending} onClick={() => open({ card })}>
+  const name = card.pending ? 'scan (reading)' : titleOf(card.fields)
+  const content = (
+    <>
+      {selecting && <SelectBox checked={selected} />}
       <img alt="" src={card.thumb} />
       <div>
         <strong>{card.pending ? 'Reading card…' : titleOf(card.fields)}</strong>
@@ -96,9 +154,26 @@ function CardRow({ card, open, duplicate }) {
             />
           )}
           {needsReview && <TriangleAlert class="warning" size={17} />}
-          <ChevronRight size={17} />
+          {!selecting && <ChevronRight size={17} />}
         </>
       )}
+    </>
+  )
+  if (selecting)
+    return (
+      <button
+        type="button"
+        class={`row card-row selectable${selected ? ' selected' : ''}`}
+        aria-pressed={selected}
+        aria-label={`${selected ? 'Deselect' : 'Select'} ${name}`}
+        onClick={() => onToggle(card.id)}
+      >
+        {content}
+      </button>
+    )
+  return (
+    <button class="row card-row" disabled={card.pending} onClick={() => open({ card })}>
+      {content}
     </button>
   )
 }
@@ -238,6 +313,67 @@ function ExportButton({ cards, open, text = 'Export', importing }) {
 
 function CurrentSession({ current, cards, open, matches, report, importing }) {
   const [busy, setBusy] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState(() => new Set())
+  const [confirm, setConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const selectedIds = new Set(cards.filter((c) => picked.has(c.id)).map((c) => c.id))
+  const pickedCards = cards.filter((c) => selectedIds.has(c.id))
+  useEffect(() => {
+    setPicked((prev) => {
+      const next = new Set([...prev].filter((id) => cards.some((c) => c.id === id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [cards])
+  // A new session always starts with a clean selection.
+  useEffect(() => {
+    setSelecting(false)
+    setPicked(new Set())
+    setConfirm(false)
+    setDeleteError('')
+  }, [current.id])
+  useEffect(() => {
+    if (selecting && !cards.length) {
+      setSelecting(false)
+      setPicked(new Set())
+    }
+  }, [cards.length, selecting])
+  const startSelecting = () => {
+    setPicked(new Set())
+    setDeleteError('')
+    setSelecting(true)
+  }
+  const stopSelecting = () => {
+    setSelecting(false)
+    setPicked(new Set())
+    setConfirm(false)
+    setDeleteError('')
+  }
+  const toggle = (id) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  async function deletePicked() {
+    if (deleting || !pickedCards.length) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const count = pickedCards.length
+      await store.remove(pickedCards)
+      setPicked(new Set())
+      setSelecting(false)
+      setConfirm(false)
+      report(`Deleted ${plural(count)}`)
+    } catch {
+      setDeleteError('Could not delete. Check device storage and try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
   async function sample() {
     setBusy(true)
     try {
@@ -251,60 +387,106 @@ function CurrentSession({ current, cards, open, matches, report, importing }) {
     }
   }
   return (
-    <aside class="panel current">
-      <div class="panel-title">
-        <Layers class="blue" size={21} />
-        <h2>Current session</h2>
-        <span class="badge">{cards.length}</span>
-        <button
-          class="icon end"
-          title="Rename session"
-          aria-label="Rename session"
-          onClick={() => open({ rename: current })}
-        >
-          <Pencil size={17} />
-        </button>
-      </div>
-      {(cards.length > 0 || current.custom) && (
-        <button class="caption" onClick={() => open({ rename: current })}>
-          {current.name}
-        </button>
-      )}
-      <SortActions cards={cards} open={open} session={current} />
-      {cards.length ? (
-        <div class="session-list">
-          {cards.map((c) => (
-            <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />
-          ))}
-        </div>
-      ) : (
-        <div class="empty">
-          <EmptyArt />
-          <h3>No cards yet</h3>
-          <p>
-            Scanned cards will appear here
-            <br />
-            for review and export.
-          </p>
-          <button class="link sample" disabled={busy || !!importing} onClick={sample}>
-            <Picture size={17} /> Try a sample card
+    <>
+      <aside class="panel current">
+        <div class="panel-title">
+          <Layers class="blue" size={21} />
+          <h2>Current session</h2>
+          <span class="badge">{cards.length}</span>
+          <button
+            class="icon end"
+            title="Rename session"
+            aria-label="Rename session"
+            onClick={() => open({ rename: current })}
+          >
+            <Pencil size={17} />
           </button>
         </div>
+        {(cards.length > 0 || current.custom) && (
+          <div class="session-sub">
+            <button class="caption" onClick={() => open({ rename: current })}>
+              {current.name}
+            </button>
+            {cards.length > 0 && !selecting && (
+              <button class="link select-entry" onClick={startSelecting}>
+                Select
+              </button>
+            )}
+          </div>
+        )}
+        {selecting && (
+          <BulkBar
+            count={selectedIds.size}
+            total={cards.length}
+            onAll={() => setPicked(new Set(cards.map((c) => c.id)))}
+            onClear={() => setPicked(new Set())}
+            onDelete={() => {
+              setDeleteError('')
+              setConfirm(true)
+            }}
+            onDone={stopSelecting}
+          />
+        )}
+        {!selecting && <SortActions cards={cards} open={open} session={current} />}
+        {cards.length ? (
+          <div class="session-list">
+            {cards.map((c) => (
+              <CardRow
+                key={c.id}
+                card={c}
+                open={open}
+                duplicate={matches.has(c.id)}
+                selecting={selecting}
+                selected={selectedIds.has(c.id)}
+                onToggle={toggle}
+              />
+            ))}
+          </div>
+        ) : (
+          <div class="empty">
+            <EmptyArt />
+            <h3>No cards yet</h3>
+            <p>
+              Scanned cards will appear here
+              <br />
+              for review and export.
+            </p>
+            <button class="link sample" disabled={busy || !!importing} onClick={sample}>
+              <Picture size={17} /> Try a sample card
+            </button>
+          </div>
+        )}
+        <div class="panel-actions">
+          <button class="btn" disabled={!!importing} onClick={() => open({ create: true })}>
+            <Plus />
+            New session
+          </button>
+          <ExportButton cards={cards} open={open} importing={importing} />
+        </div>
+      </aside>
+      {confirm && (
+        <DeleteSelected
+          kind="scans"
+          count={selectedIds.size}
+          scans={selectedIds.size}
+          busy={deleting}
+          error={deleteError}
+          close={() => !deleting && setConfirm(false)}
+          confirm={deletePicked}
+        />
       )}
-      <div class="panel-actions">
-        <button class="btn" disabled={!!importing} onClick={() => open({ create: true })}>
-          <Plus />
-          New session
-        </button>
-        <ExportButton cards={cards} open={open} importing={importing} />
-      </div>
-    </aside>
+    </>
   )
 }
 
-function Library({ cards, sessions, contacts, scope, open, navigate, matches }) {
+function Library({ cards, sessions, contacts, scope, open, navigate, matches, report }) {
   const [search, setSearch] = useState('')
   const [id, select] = useState(null)
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState(() => new Set())
+  const [confirm, setConfirm] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const selected = sessions.find((s) => s.id === id)
   const isContacts = scope === 'Contacts'
   const batch = selected ? cards.filter((c) => c.sid === id) : cards
@@ -314,6 +496,68 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
   )
   const exporting = isContacts ? hits.flatMap((g) => g.members) : batch
   const find = (c) => sessions.find((s) => s.id === c.sid)?.name
+  const contactKeys = hits.map((g) => g.members[0].id)
+  const pickedScans = selected ? batch.filter((c) => picked.has(c.id)) : []
+  const pickedContacts = isContacts ? hits.filter((g) => picked.has(g.members[0].id)) : []
+  const deleteCards = isContacts ? pickedContacts.flatMap((g) => g.members) : pickedScans
+  const selectedCount = isContacts ? pickedContacts.length : pickedScans.length
+  const total = isContacts ? hits.length : batch.length
+  // Leaving a session or switching between Sessions and Contacts starts clean.
+  useEffect(() => {
+    setSelecting(false)
+    setPicked(new Set())
+    setConfirm(null)
+    setDeleteError('')
+  }, [id, scope])
+  useEffect(() => {
+    if (selecting && !total) {
+      setSelecting(false)
+      setPicked(new Set())
+    }
+  }, [selecting, total])
+  const startSelecting = () => {
+    setPicked(new Set())
+    setDeleteError('')
+    setSelecting(true)
+  }
+  const stopSelecting = () => {
+    setSelecting(false)
+    setPicked(new Set())
+    setConfirm(null)
+    setDeleteError('')
+  }
+  const toggle = (key) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const clearPicked = () => setPicked(new Set())
+  const selectAll = () => setPicked(new Set(isContacts ? contactKeys : batch.map((c) => c.id)))
+  async function deletePicked() {
+    if (deleting || !deleteCards.length) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const count = deleteCards.length
+      const contactsCount = selectedCount
+      const wasContacts = isContacts
+      await store.remove(deleteCards)
+      setPicked(new Set())
+      setSelecting(false)
+      setConfirm(null)
+      report(
+        wasContacts
+          ? `Deleted ${contactsCount} contact${contactsCount === 1 ? '' : 's'} (${plural(count)})`
+          : `Deleted ${plural(count)}`,
+      )
+    } catch {
+      setDeleteError('Could not delete. Check device storage and try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
   const resume = async () => {
     if (selected.end) await store.newSession(null, selected)
     navigate('Scanner')
@@ -338,6 +582,11 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
           </p>
         </div>
         <div class="inline">
+          {isContacts && hits.length > 0 && !selecting && (
+            <button class="btn" onClick={startSelecting}>
+              Select
+            </button>
+          )}
           {selected && (
             <button class="btn" onClick={resume}>
               <ScanLine />
@@ -364,31 +613,61 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
                 aria-label="Search contacts"
                 placeholder="Search contacts, companies or numbers"
                 value={search}
-                onInput={(e) => setSearch(e.target.value)}
+                onInput={(e) => {
+                  if (selecting) {
+                    setSelecting(false)
+                    setPicked(new Set())
+                  }
+                  setSearch(e.target.value)
+                }}
               />
               <span class="badge">{hits.length}</span>
             </div>
-            {hits.map((g) => (
-              <button
-                key={g.members[0].id}
-                class="row"
-                onClick={() => open(g.members.length > 1 ? { group: g } : { card: g.members[0] })}
-              >
-                <div class="avatar">{titleOf(g.fields).slice(0, 1).toUpperCase()}</div>
-                <div>
-                  <strong>{titleOf(g.fields)}</strong>
-                  <span>{subtitle(g.fields)}</span>
-                </div>
-                {g.members.length > 1 && (
-                  <small class="tag">
-                    <CopyCheck size={14} />
-                    {g.members.length} scans
-                  </small>
-                )}
-                <span class="secondary">{find(g.members[0])}</span>
-                <ChevronRight />
-              </button>
-            ))}
+            {selecting && (
+              <BulkBar
+                count={selectedCount}
+                total={total}
+                onAll={selectAll}
+                onClear={clearPicked}
+                onDelete={() => {
+                  setDeleteError('')
+                  setConfirm('contacts')
+                }}
+                onDone={stopSelecting}
+              />
+            )}
+            {hits.map((g) => {
+              const key = g.members[0].id
+              const on = picked.has(key)
+              return (
+                <button
+                  key={key}
+                  class={`row${selecting ? ' selectable' : ''}${on ? ' selected' : ''}`}
+                  aria-pressed={selecting ? on : undefined}
+                  aria-label={selecting ? `${on ? 'Deselect' : 'Select'} contact ${titleOf(g.fields)}` : undefined}
+                  onClick={() =>
+                    selecting
+                      ? toggle(key)
+                      : open(g.members.length > 1 ? { group: g } : { card: g.members[0] })
+                  }
+                >
+                  {selecting && <SelectBox checked={on} />}
+                  <div class="avatar">{titleOf(g.fields).slice(0, 1).toUpperCase()}</div>
+                  <div>
+                    <strong>{titleOf(g.fields)}</strong>
+                    <span>{subtitle(g.fields)}</span>
+                  </div>
+                  {g.members.length > 1 && (
+                    <small class="tag">
+                      <CopyCheck size={14} />
+                      {g.members.length} scans
+                    </small>
+                  )}
+                  <span class="secondary">{find(g.members[0])}</span>
+                  {!selecting && <ChevronRight />}
+                </button>
+              )
+            })}
             {!hits.length && (
               <div class="empty">
                 <EmptyArt />
@@ -403,21 +682,53 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
           <>
             <div class="filter">
               <h2 class="push">Scans</h2>
-              <button class="icon" aria-label="Rename session" onClick={() => open({ rename: selected })}>
-                <Pencil size={17} />
-              </button>
-              <button
-                class="icon red"
-                aria-label="Delete session"
-                disabled={batch.some((c) => c.pending)}
-                onClick={() => open({ remove: selected, batch, after: () => select(null) })}
-              >
-                <Trash2 size={18} />
-              </button>
+              {batch.length > 0 && !selecting && (
+                <button class="link select-entry" onClick={startSelecting}>
+                  Select
+                </button>
+              )}
+              {!selecting && (
+                <>
+                  <button class="icon" aria-label="Rename session" onClick={() => open({ rename: selected })}>
+                    <Pencil size={17} />
+                  </button>
+                  <button
+                    class="icon red"
+                    aria-label="Delete session"
+                    disabled={batch.some((c) => c.pending)}
+                    onClick={() => open({ remove: selected, batch, after: () => select(null) })}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </>
+              )}
             </div>
-            <SortActions cards={batch} open={open} session={selected} />
+            {selecting && (
+              <BulkBar
+                count={selectedCount}
+                total={total}
+                onAll={selectAll}
+                onClear={clearPicked}
+                onDelete={() => {
+                  setDeleteError('')
+                  setConfirm('scans')
+                }}
+                onDone={stopSelecting}
+              />
+            )}
+            {!selecting && <SortActions cards={batch} open={open} session={selected} />}
             {batch.length ? (
-              batch.map((c) => <CardRow key={c.id} card={c} open={open} duplicate={matches.has(c.id)} />)
+              batch.map((c) => (
+                <CardRow
+                  key={c.id}
+                  card={c}
+                  open={open}
+                  duplicate={matches.has(c.id)}
+                  selecting={selecting}
+                  selected={picked.has(c.id)}
+                  onToggle={toggle}
+                />
+              ))
             ) : (
               <div class="empty">
                 <EmptyArt />
@@ -442,6 +753,17 @@ function Library({ cards, sessions, contacts, scope, open, navigate, matches }) 
           ))
         )}
       </section>
+      {confirm && (
+        <DeleteSelected
+          kind={confirm}
+          count={selectedCount}
+          scans={deleteCards.length}
+          busy={deleting}
+          error={deleteError}
+          close={() => !deleting && setConfirm(null)}
+          confirm={deletePicked}
+        />
+      )}
     </>
   )
 }
@@ -602,7 +924,10 @@ function App() {
             </div>
           </>
         ) : (
-          <Library key={tab} {...{ cards, sessions, contacts, scope: tab, open, navigate, matches }} />
+          <Library
+            key={tab}
+            {...{ cards, sessions, contacts, scope: tab, open, navigate, matches, report }}
+          />
         )}
       </main>
       {modal?.settings && <Settings {...{ settings, close, updates, installer, showInstall }} />}

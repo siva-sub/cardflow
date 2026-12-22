@@ -102,6 +102,24 @@ Export one scan from Review, the current batch, a past session, a matching group
 
 For new scans the JSON source includes `lines` with `text`, OCR `confidence` and a rectangle (`x`, `y`, `w`, `h`) in pixels from the top left of the corrected image. A pair keeps its front JPEG in `image`, back JPEG in `back.image`, and side-specific lines and codes in `front` and `back`. A scan log row has separate columns for front and back OCR.
 
+## Select and delete several scans
+
+1. Choose **Select** beside **Current session**, a saved session or **Contacts**. Rows show checkboxes and a toolbar shows the count.
+2. Tick the scans you want, or use **Select all**; **Clear** removes the ticks and **Done** leaves selection mode.
+3. Choose **Delete**. The confirmation shows how many scans or contacts will be removed and warns that photos and edits go from this device permanently. On **Contacts**, deleting a contact removes every scan in that group.
+4. Confirm **Delete**. Selection closes and the rows disappear; matches and duplicate tags update, and a removed duplicate original promotes the earliest remaining copy.
+
+You can delete a scan that is still being read. The read finishes in the background and cannot put the scan back. Selection is per view; changing tab, session or search leaves selection mode. There is no undo after confirmation.
+
+## Cards with logos, compact address blocks and OCR email slips
+
+A card read can be corrected in Review, and the automatic read now handles several common low-resolution patterns:
+
+- A symbol-only logo such as the mark beside a company name is not used as the company. A clean organisation line elsewhere on the card wins.
+- If all OCR passes agree on an email domain that is one character away from the website/company brand (for example a `b` read as `t`), and the local part matches the printed name, the domain is repaired. Weak or conflicting evidence leaves the email as read.
+- Multi-column address blocks keep their building, organisation and office-suite lines; unit numbers printed as `02.01`, `a02-01` or `g03-46` become `#02-01` and `#03-46`. PO boxes, existing `#01-02` units, Japanese `〒` addresses and street ranges are left alone.
+- Email, address and company fields show the full printed values; if a card still needs a tweak, open it in Review.
+
 ## Development
 
 Node 24 and npm are used for builds. To render the multilingual test cards, install DejaVu Sans and WenQuanYi Zen Hei (`fonts-dejavu-core` and `fonts-wqy-zenhei` on Debian). Test dependencies are not part of the published site.
@@ -123,7 +141,7 @@ node tests/deployment.js https://app.cardflow.work/  # test the public site
 
 The deployment check uses a fresh Chromium profile and fictional contacts. It verifies the manifest and offline cache, disconnects the browser, scans the sample and two cards on a printed page, exports a JSON archive and checks the saved contacts after reload. Supply your own Pages URL with its trailing slash to test a fork.
 
-Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 55 MB uncompressed, primarily the ONNX Runtime binary, card readers and segmentation models. The false-positive screen is a small rule and feature module; its optional logistic verifier is bundled as JSON and disabled by default. The visual duplicate check is a few KB of JavaScript; it runs only on recent same-session captures and adds about 15 ms per crop while the queue is idle. A hard card can take up to about 14 seconds for the second OCR read; normal cards pay only a sub-millisecond trigger check. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The Chinese, Japanese and Korean readers add about 9.2 MB plus their dictionaries; the PP-OCRv6 small fallback adds 21.2 MB and is initialized only when a low-confidence card triggers it; the two segmentation exports (384 still and 512 capture/live fallback) add about 6.2 MB. Model files, QR runtime, icons and font are all packaged locally.
+Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 55 MB uncompressed, primarily the ONNX Runtime binary, card readers and segmentation models. The false-positive screen is a small rule and feature module; its optional logistic verifier is bundled as JSON and disabled by default. The visual duplicate check is a few KB of JavaScript; it runs only on recent same-session captures and adds about 15 ms per crop while the queue is idle. A hard card can take roughly 13 to 18 seconds for the second OCR read on a loaded machine; normal cards pay only a sub-millisecond trigger check. Multi-select keeps only a small set of ticked ids in memory and uses no storage. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The Chinese, Japanese and Korean readers add about 9.2 MB plus their dictionaries; the PP-OCRv6 small fallback adds 21.2 MB and is initialized only when a low-confidence card triggers it; the two segmentation exports (384 still and 512 capture/live fallback) add about 6.2 MB. Model files, QR runtime, icons and font are all packaged locally.
 
 ## Model & validation
 

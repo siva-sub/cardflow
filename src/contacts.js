@@ -351,6 +351,46 @@ export function addressHint(value) {
   return false
 }
 
+// A symbol-prefixed or very short all-caps logo fragment (" >VEGA", "•VEGA",
+// "ON") is never a company heading or a person name; a clean organisation line
+// elsewhere on the card wins. A bare short all-caps word is only demoted, not
+// discarded, so a card whose only printed name is "IBM" still keeps it.
+const logoFragment = (value) => {
+  const t = clean(value)
+  if (!t) return true
+  // CJK names/companies are short by nature (e.g. a two-character Han name);
+  // logo rules only apply to Latin-script fragments.
+  if (/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t)) return false
+  const letters = (t.match(/\p{L}/gu) || []).length
+  if (letters < 3) return true
+  // A symbol-prefixed logo is a fragment when short/all-caps (">VEGA", "•VEGA");
+  // a symbol-prefixed real name ("→Quest") stays usable.
+  if (/^[^\p{L}\p{N}]/u.test(t) && (letters <= 3 || !/[a-z]/.test(t))) return true
+  if (/[|•·>»«]/.test(t)) return true
+  // OCR garble of a logo: several capitals glued to a lowercase tail in one
+  // token ("BISHnovation", "ZEDXnovation"). Normal camel-case brands ("iRobot",
+  // "SoraMaterials") do not have two or more leading capitals.
+  if (!/\s/.test(t) && t.length > 6 && /[A-Z]{2,}[a-z]/.test(t)) return true
+  return false
+}
+const shortLogo = (value) => {
+  const t = clean(value)
+  return /^[A-Z0-9&]{1,4}$/.test(t) && !/&/.test(t)
+}
+// Acronym + title-case words ("VEGA Innovation Hub"): a common organisation
+// heading that generic org keywords alone miss (hub/innovation are not suffixes).
+const acronymOrg = (value) =>
+  /^[A-Z]{2,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3}$/.test(clean(value))
+// OCR mangles printed unit numbers ("#02-01" -> "02.01", "a02-01", "802-01",
+// "g03-46/49/33"). Normalise only 2+2-digit unit tokens at separators; street
+// ranges ("1-2-32"), postcodes ("552-0007", "466-0064"), PO BOX numbers and
+// existing "#01-02" are left untouched (or stay identical).
+export const normalizeUnits = (text) =>
+  clean(text).replace(
+    /(^|[\s,(])(?:#|[ag8](?=\d{2}[.\-]))?(\d{2})[.\-](\d{2})((?:\/\d{2,3})*)(?=$|[\s,)])/g,
+    (_m, pre, a, b, rest) => `${pre}#${a}-${b}${rest}`,
+  )
+
 // Remove postal codes from the phone search only on address-like lines, so a
 // Japanese 123-4567 postcode, OCR's テ123-4567 or a US ZIP+4 is never read as a
 // phone number. Ordinary phone lines are left untouched.
@@ -439,6 +479,7 @@ export function extract(lines, qr = [], region, fieldScores) {
     if (numeric.test(prev)) faxLines.add(i - 1)
     else if (numeric.test(next)) faxLines.add(i + 1)
   }
+  let lastAddress = null
   for (const [i, { h = 1 }] of lines.entries()) {
     if (i === printed.label || i === printed.index) continue
     const [other, org, title, name, addr, , tel] = predictions[i] || Array(8).fill(0)
@@ -570,15 +611,68 @@ export function extract(lines, qr = [], region, fieldScores) {
     let addressValue =
       value.replace(/^(?:address|addr\.?|a[.:])\s*(?=\d|[#(]|[\p{L}])/iu, '').trim() || value
     let nextAddressish = false
-    if (f.address && i + 1 < lines.length) {
-      const next = clean(rows[i + 1] || lines[i + 1]?.text || '')
+    const nextRawLine = i + 1 < lines.length ? clean(rows[i + 1] || lines[i + 1]?.text || '') : ''
+    if (f.address && nextRawLine) {
       nextAddressish =
-        !!next &&
-        (addressHint(next) ||
-          !!detectCountry(next) ||
-          /^\d/.test(next) ||
-          /(?:#\d|\b(?:tower|quay|suite|unit|block)\b)/i.test(next))
+        addressHint(nextRawLine) ||
+        !!detectCountry(nextRawLine) ||
+        /^\d/.test(nextRawLine) ||
+        /(?:#\d|\b(?:tower|quay|suite|unit|block)\b)/i.test(nextRawLine)
     }
+    // A building/venue or organisation line inside a contiguous address block
+    // (street, building, organisation, office suite, city/postcode) belongs to
+    // the address, not to notes. Multi-column cards interleave the contact
+    // column, so contiguity is judged within the same column (x overlap) and
+    // the next address evidence is found in that column too.
+    const gl = lines[i]
+    const gh = gl.h || 1
+    const sameColumn = (g, ref) => {
+      if (!ref) return false
+      const overlap = Math.min((g.x || 0) + (g.w || 0), ref.x + ref.w) - Math.max(g.x || 0, ref.x)
+      return Math.abs((g.x || 0) - ref.x) <= 1.2 * Math.max(gh, ref.h) || overlap >= 0.5 * Math.min(g.w || 0, ref.w)
+    }
+    const afterLast =
+      !!lastAddress &&
+      sameColumn(gl, lastAddress) &&
+      gl.y - (lastAddress.y + lastAddress.h) >= -0.8 * Math.max(gh, lastAddress.h) &&
+      gl.y - (lastAddress.y + lastAddress.h) <= 2.2 * Math.max(gh, lastAddress.h)
+    // Next non-contact line in this column (skipping the other column).
+    let nextBlockRaw = ''
+    if (afterLast) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const gj = lines[j]
+        const oh = gj.h || 1
+        const colOverlap = Math.min((gj.x || 0) + (gj.w || 0), (gl.x || 0) + (gl.w || 0)) - Math.max(gj.x || 0, gl.x || 0)
+        if (
+          Math.abs((gj.x || 0) - (gl.x || 0)) <= 1.2 * Math.max(gh, oh) ||
+          colOverlap >= 0.5 * Math.min(gj.w || 0, gl.w || 0)
+        ) {
+          nextBlockRaw = clean(rows[j] || gj.text || '')
+          break
+        }
+      }
+    }
+    const nextBlockish =
+      !!nextBlockRaw &&
+      (addressHint(nextBlockRaw) ||
+        !!detectCountry(nextBlockRaw) ||
+        /^\d/.test(nextBlockRaw) ||
+        /^\(/.test(nextBlockRaw) ||
+        /(?:#\d|\b(?:tower|quay|suite|unit|block|floor|level|office|hub|commons|centre|center|building)\b)/i.test(
+          nextBlockRaw,
+        ) ||
+        orgHint.test(nextBlockRaw) ||
+        organization.test(nextBlockRaw) ||
+        acronymOrg(nextBlockRaw))
+    const blockContinuation =
+      afterLast &&
+      /^[A-Z][A-Za-z0-9.&'’\-]*(?:\s+[A-Z][A-Za-z0-9.&'’\-]*){1,4}$/.test(value) &&
+      !/[\d@]/.test(value) &&
+      !role.test(value) &&
+      !roleHint.test(value) &&
+      !credentialLine.test(value) &&
+      !titleWord.test(value) &&
+      nextBlockish
     const cityContinuation =
       !!f.address &&
       /^[A-Z][a-z]{2,}(?:[- ][A-Z][a-z]+){0,2}$/.test(value) &&
@@ -586,6 +680,7 @@ export function extract(lines, qr = [], region, fieldScores) {
     if (
       addressHint(value) ||
       cityContinuation ||
+      blockContinuation ||
       (f.address &&
         (detectCountry(value) ||
           addressWord.test(value) ||
@@ -618,6 +713,14 @@ export function extract(lines, qr = [], region, fieldScores) {
         }
       }
       f.address = [f.address?.replace(/,+$/, ''), addressValue].filter(Boolean).join(', ')
+      lastAddress = { x: gl.x || 0, y: gl.y || 0, w: gl.w || 0, h: gl.h || 1 }
+      // An organisation line inside the address block can still be the company
+      // heading (e.g. "VEGA Innovation Hub" printed in both).
+      if (
+        blockContinuation &&
+        (orgHint.test(value) || organization.test(value) || acronymOrg(value))
+      )
+        candidates.push({ value, h, other: 0, org: 1, name: 0, index: i, fromAddress: true })
       continue
     }
     // Name and role printed on one heading line: "Himadri Majumdar, CEO",
@@ -715,8 +818,10 @@ export function extract(lines, qr = [], region, fieldScores) {
     c.brandMatch =
       (brand.length > 2 && id.includes(brand)) || (siteBrand.length > 2 && id.includes(siteBrand))
     c.legal = legalForm.test(c.value)
+    c.logo = logoFragment(c.value)
     c.company = organization.test(c.value) || orgHint.test(c.value) || c.brandMatch
     c.nameLike =
+      !c.logo &&
       words.length >= 2 &&
       words.length <= 4 &&
       words.every((w) => /^(?:\p{Lu}[\p{L}'’.-]*|[\p{Lu}.]+)$/u.test(w.replace(/[,;:]+$/, ''))) &&
@@ -745,7 +850,7 @@ export function extract(lines, qr = [], region, fieldScores) {
   candidates.sort((a, b) => b.score - a.score)
   // A legal company heading ("... PTY LTD", "... Pte. Ltd.") is a company, not
   // a person name, even when it is the largest heading on the card.
-  const nameCandidates = candidates.filter((c) => !c.legal)
+  const nameCandidates = candidates.filter((c) => !c.legal && !c.logo)
   let best = nameCandidates[0]
   // Bilingual cards often print a Latin and a CJK form of the same name. The
   // larger heading is primary; when they are close, the Latin form wins (it is
@@ -812,6 +917,7 @@ export function extract(lines, qr = [], region, fieldScores) {
   const companyPool = other.filter(
     (c) =>
       !c.tagline &&
+      !c.logo &&
       !(c.value.split(' ').length === 1 &&
         c.value.replace(/[^A-Za-z0-9]/g, '').length < 3 &&
         !/[&0-9]/.test(c.value)) &&
@@ -827,8 +933,24 @@ export function extract(lines, qr = [], region, fieldScores) {
   if (!f.company) {
     const legal = companyPool.filter((c) => legalForm.test(c.value))
     const orgs = companyPool.filter((c) => organization.test(c.value))
-    const hinted = companyPool.filter((c) => c.company)
-    const pool = legal.length ? legal : orgs.length ? orgs : hinted.length ? hinted : companyPool
+    const orgHeads = companyPool.filter(
+      (c) =>
+        !organization.test(c.value) &&
+        (orgHint.test(c.value) || acronymOrg(c.value) || c.org > 0.5),
+    )
+    const hinted = companyPool.filter((c) => c.company && !shortLogo(c.value))
+    const shortLogos = companyPool.filter((c) => shortLogo(c.value))
+    const pool = legal.length
+      ? legal
+      : orgs.length
+        ? orgs
+        : orgHeads.length
+          ? orgHeads
+          : hinted.length
+            ? hinted
+            : shortLogos.length
+              ? shortLogos
+              : companyPool
     companyPick = pool.sort((a, b) => b.h - a.h || b.org - a.org)[0] || null
     if (companyPick) f.company = companyPick.value
   }
@@ -1088,6 +1210,7 @@ export function extract(lines, qr = [], region, fieldScores) {
     const hint = inferCountry(lines, f)
     if (hint?.country) f.phone = localToInternational(f.phone, hint.country)
   }
+  if (f.address) f.address = normalizeUnits(f.address)
   return normalize(f, region)
 }
 

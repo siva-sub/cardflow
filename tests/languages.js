@@ -87,8 +87,8 @@ await site(async (page, url) => {
   await page
     .locator('input[type=file]')
     .setInputFiles(['test-results/lang-ko.png', 'test-results/lang-zh.png'])
-  await page.getByText('王小明', { exact: true }).waitFor({ timeout: 15000 })
-  await page.getByText('김민수', { exact: true }).click({ timeout: 15000 })
+  await page.getByText('王小明', { exact: true }).waitFor({ timeout: 30000 })
+  await page.getByText('김민수', { exact: true }).click({ timeout: 30000 })
   await page.getByText('Original OCR text · Korean + Latin').waitFor()
   await page.screenshot({ path: 'test-results/korean-review.png', animations: 'disabled' })
 })

@@ -344,6 +344,88 @@ const levenshtein = (a, b) => {
 const noteKey = (s) => clean(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const noteLabel = (s) => (clean(s).match(/^(?:ABN|ACN|UEN|GST|DEALER|ARMOURER|LICEN[CS]E|REG(?:ISTRATION)?)\b/i) || [''])[0].toUpperCase()
 
+const ORG_WORD =
+  /\b(?:hub|lab(?:orator(?:y|ies))?|research|institute|university|college|agency|authority|foundation|group|cent(?:er|re)|innovation|solutions?|systems?|technologies|company|studio|partners?|council|bureau|bank|ventures?|capital)\b/i
+
+// A logo/symbol fragment or OCR garble of a logo (" >VEGA", "VEGAnnovation")
+// is not a usable company heading. Real short names ("IBM", "M&G") are kept by
+// the parser; this predicate only gates alternate-pass replacement and picks a
+// clean organisation line when the primary really is a logo fragment.
+export const logoish = (value) => {
+  const t = clean(value)
+  if (!t) return true
+  // Logo rules are Latin-only; short CJK names/companies are legitimate.
+  if (ANY_CJK.test(t)) return false
+  const letters = (t.match(/\p{L}/gu) || []).length
+  if (letters < 3) return true
+  if (/^[^\p{L}\p{N}]/u.test(t) && (letters <= 3 || !/[a-z]/.test(t))) return true
+  if (/[|•·>»«]/.test(t)) return true
+  if (/^[A-Z0-9]{1,4}$/.test(t) && !/&/.test(t)) return true
+  // "BISHnovation": several capitals glued to a lowercase tail in one token.
+  if (!/\s/.test(t) && /[A-Z]{2,}[a-z]/.test(t) && t.length > 6) return true
+  return false
+}
+
+// Conservative one-glyph email-domain repair.
+// Fires only when all OCR readings agree on the domain, the local part matches
+// the person's name, the email/website domains disagree, and a one-edit label
+// candidate is jointly supported by the website brand and the company words
+// (e.g. company "VEGA Innovation Hub" + website vega.org + OCR "tegaih.org" ->
+// "vegaih.org" = "vega" + initials of "Innovation"/"Hub").
+export function repairEmailDomain(email, fields = {}, rawEmails = []) {
+  const mail = clean(email).toLowerCase()
+  if (!emailValid(mail)) return clean(email)
+  const at = mail.lastIndexOf('@')
+  const local = mail.slice(0, at)
+  const domain = mail.slice(at + 1)
+  const parts = domain.split('.')
+  if (parts.length < 2) return clean(email)
+  const labelIndex = parts.length - 2
+  const label = parts[labelIndex]
+  if (label.length < 3) return clean(email)
+  // Every reading that carries an email must agree on the OCR domain.
+  const domains = [...new Set((rawEmails || []).map((e) => domainOf(e)).filter(Boolean))]
+  if (!domains.length || !domains.every((d) => d === domain)) return clean(email)
+  // The local part must be the person's name (prevents mailbox/site confusion).
+  const nameTokens = clean(fields.name)
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 4)
+  const localFlat = local.replace(/[^a-z]/g, '')
+  if (!nameTokens.length || !nameTokens.some((t) => localFlat.includes(t))) return clean(email)
+  // Website evidence and a real mismatch are required.
+  const siteHost = hostOf(fields.website || '')
+  const siteParts = siteHost.split('.')
+  if (siteParts.length < 2) return clean(email)
+  const siteLabel = siteParts[siteParts.length - 2].toLowerCase()
+  if (siteLabel.length < 2 || baseDomain(domain) === baseDomain(siteHost)) return clean(email)
+  // Candidate labels come from the company's words and initials, not guesses:
+  //   "vega" + initials of "innovation","hub" = "vegaih"; also the bare brand and
+  //   the full acronym. A candidate must be one edit from the OCR label.
+  const companyWords = clean(fields.company)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const targets = new Set()
+  if (siteLabel.length >= 3) targets.add(siteLabel)
+  for (let i = 0; i < companyWords.length; i++) {
+    const w = companyWords[i]
+    if (w.length < 2) continue
+    targets.add(w)
+    const rest = companyWords.filter((_, j) => j !== i).map((x) => x[0]).join('')
+    if (rest) targets.add(w + rest)
+  }
+  if (companyWords.length) targets.add(companyWords.map((w) => w[0]).join(''))
+  const candidates = [...targets].filter(
+    (t) => t && t !== label && t.length >= 3 && t.length <= label.length + 1 && editDistance1(t, label),
+  )
+  if (!candidates.length) return clean(email)
+  const fixed = candidates.sort((a, b) => b.length - a.length)[0]
+  const nextParts = [...parts]
+  nextParts[labelIndex] = fixed
+  return `${local}@${nextParts.join('.')}`
+}
+
 // Merge primary fields with alternate passes. Each alternate is
 // {kind, lines, fields}; primaryLines are the first-pass lines. Returns
 // {fields, notesAdded, used}. Conservative: company and notes stay primary
@@ -486,16 +568,25 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
   // beside mika@lne.st -> global.lne.st); no other website is touched.
   if (out.website && out.email) out.website = repairWebsite(out.website, out.email)
 
-  // Company: keep primary unless it is empty or both are legal-form headings and
-  // the alternative's source lines are clearly more confident (e.g. "Leav" vs
-  // "Leave a Nest Co., Ltd."). Logos and divisions never override a legal name.
+  // Company: keep a clean primary; replace a logo fragment with a clean
+  // organisation alternative. Keep the existing rules between legal headings
+  // (confidence, suffix legalisation) and never let logos/divisions win.
   pick('company', {
-    score: (v) => (LEGAL_NAME.test(v) ? 6 : 0) + (v.split(' ').length <= 6 ? 1 : 0),
+    score: (v) =>
+      (LEGAL_NAME.test(v) ? 6 : 0) +
+      (ORG_WORD.test(v) ? 2 : 0) +
+      (logoish(v) ? -6 : 0) +
+      (v.split(' ').length <= 6 ? 1 : 0),
     accept: (best, cand) => {
+      if (logoish(cand.value)) return false
+      if (!best.value || logoish(best.value)) {
+        // Primary is missing or only a logo garble: take a clean heading that
+        // looks like an organisation (or the clearly most confident one).
+        return cand.score >= 4 || cand.conf > best.conf + 0.05
+      }
       const candLegal = LEGAL_NAME.test(cand.value)
       if (!candLegal) return false
       const bestLegal = LEGAL_NAME.test(best.value)
-      if (!best.value) return true
       if (!bestLegal) return false
       // A legal primary that already contains the alternative's words is more
       // complete ("MERIDIAN FREIGHT PTYLTD"); when the alternative only cleans
@@ -521,6 +612,27 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
     },
   })
 
+  // OCR email-domain repair runs after the website/company choices so it can
+  // use the repaired website and clean company; it only fires when every
+  // reading agrees and the evidence above is strong (e.g. tegaih.org ->
+  // vegaih.org for VEGA Innovation Hub + vega.org).
+  const rawEmails = [primary.email, ...alts.map((a) => a.fields.email)].filter((v) => emailValid(v))
+  if (out.email) {
+    const fixed = repairEmailDomain(
+      out.email,
+      {
+        name: out.name || primary.name,
+        company: out.company || primary.company,
+        website: out.website || primary.website,
+      },
+      rawEmails,
+    )
+    if (fixed !== out.email) {
+      out.email = fixed
+      used.push('email:domain-repair')
+    }
+  }
+
   // Address: choose the valid alternative with stronger evidence (postcode,
   // line confidence); replace invalid or incomplete primary.
   pick('address', {
@@ -539,6 +651,10 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
       const cPost = POSTCODE.test(cand.value) || STATE_POSTCODE.test(cand.value) ? 1 : 0
       if (cPost > pPost) return true
       if (cPost < pPost) return false
+      // Both carry a postcode: never let a shorter alternate drop printed
+      // building/organisation/suite lines that the primary already joined.
+      const wordCount = (v) => clean(v).split(/\s+/).filter(Boolean).length
+      if (wordCount(cand.value) < wordCount(best.value) - 2) return false
       if (cand.score > best.score) return cand.conf >= best.conf - 0.02
       if (cand.score === best.score) {
         // v6s-all reads clean glyphs better than an inverted image when both
@@ -594,9 +710,22 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
       return Math.abs(a.length - k.length) <= 3 && levenshtein(a, k) <= Math.max(1, Math.floor(0.12 * Math.max(a.length, k.length)))
     })
   }
-  const addNote = (n) => {
+  const addNote = (n, fromAlt = false) => {
     const v = clean(n)
     if (!v || v.length < 2 || v.length > 140) return
+    // Alternate passes mostly repeat the primary notes; only let one in when
+    // it is a reference/certification/registered-mark/licence line, carries CJK
+    // script, or is a full phrase. Short OCR fragments from another reading
+    // ("Uniy. enture", "PARTNER ARTUP") would only add noise.
+    if (fromAlt) {
+      const worthy =
+        /^(?:FAX|ABN|ACN|UEN|GST|DEALER|ARMOURER|LICEN[CS]E|REG(?:ISTRATION)?|DIRECT|TEL|MOBILE|M|T|D|F)\b/i.test(v) ||
+        /[®™©]/.test(v) ||
+        ANY_CJK.test(v) ||
+        /(?:Ph\.?\s?D|M\.?\s?D|MBBS|MPH|MBA|CPA|CFA|B\.?Sc|M\.?Sc)/i.test(v) ||
+        v.split(/\s+/).length >= 4
+      if (!worthy) return
+    }
     const k = noteKey(v)
     if (!k) return
     const existing = primaryNotes.findIndex((x) => noteKey(x) === k)
@@ -628,7 +757,7 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
         .trim()
       if (scriptPart) addNote(scriptPart)
     }
-    for (const n of String(alt.fields.notes || '').split(/\n+/)) addNote(repairAI(n))
+    for (const n of String(alt.fields.notes || '').split(/\n+/)) addNote(repairAI(n), true)
   }
   if (out.title && out.title === primary.title) out.title = repairAI(out.title)
   // Drop primary logo echoes of the company (e.g. "Example Works" beside

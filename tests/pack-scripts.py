@@ -1,4 +1,4 @@
-"""Pack the two Apache-2.0 Paddle models for offline use. Requires numpy, onnx and PyYAML."""
+"""Pack the three Apache-2.0 Paddle models for offline use. Requires numpy, onnx and PyYAML."""
 import json
 from pathlib import Path
 import numpy as np
@@ -49,4 +49,5 @@ def pack(lang, name):
     print(lang, len(symbols), (out / f"{lang}.onnx").stat().st_size, "bytes")
 
 pack("zh", "PP-OCRv6_tiny_rec_onnx")
+pack("ja", "PP-OCRv5_mobile_rec_onnx")
 pack("ko", "korean_PP-OCRv5_mobile_rec_onnx")

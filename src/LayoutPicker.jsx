@@ -204,7 +204,7 @@ export function LayoutPicker({ layout, select, close }) {
             <button aria-pressed={!layout} onClick={() => select(null)}>
               <ScanLine />
               <span>
-                Auto detect<small>Cards with gaps</small>
+                Auto detect<small>One or many cards</small>
               </span>
               {!layout && <Check class="selected-mark" />}
             </button>
@@ -253,8 +253,8 @@ export function LayoutPicker({ layout, select, close }) {
             {customActive ? <Check class="selected-mark" /> : <ChevronRight size={18} />}
           </button>
           <p class="layout-help">
-            For overlapping cards, use the shutter or Add photos. Hidden details can’t be read. For grids,
-            fit one card per box.
+            Auto detect finds cards, even overlaps. Overlap reviews each crop. For grids, fit one card
+            per box.
           </p>
         </div>
       )}

@@ -26,6 +26,13 @@ export function readSide(side, result, region) {
   if (error && !lines.length && !qr.length && side.raw) return { ...side, error }
   return {
     ...side,
+    ...(result.side
+      ? {
+          predictedSide: result.side,
+          sideConfidence: result.sideConfidence,
+          ...(result.sideSource ? { sideSource: result.sideSource } : {}),
+        }
+      : {}),
     thumb: result.thumb || side.thumb,
     correctedDegrees: result.degrees || side.correctedDegrees,
     fields: { ...extract(lines, qr, region), ...result.layout?.fields },

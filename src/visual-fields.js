@@ -58,8 +58,11 @@ export function refine(lines, qr, base, priors, boxes) {
   const visual = extract(lines, qr, undefined, scores)
   const fields = { ...base }
   // Only resolve ambiguous labels, not deterministic phone, email, address or URL fields.
+  // Keep a value the parser already found: the visual override is most useful when
+  // the text model left Name, Company or Title empty (measured 42-side set: no field
+  // losses, one more exact contact without address).
   for (const key of ['name', 'company', 'title']) {
-    if (visual[key]) fields[key] = visual[key]
+    if (!fields[key] && visual[key]) fields[key] = visual[key]
   }
   // Do not duplicate a value into two previously distinct fields when a label moves.
   const before = [base.name, base.company, base.title].filter(Boolean)

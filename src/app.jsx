@@ -77,6 +77,7 @@ function CardRow({ card, open, duplicate }) {
       ) : (
         <>
           {duplicate && <small class="tag">Match</small>}
+          {!card.back && card.predictedSide === 'back' && <small class="tag">Back?</small>}
           {card.back && <FlipHorizontal2 class="qr" size={17} aria-label="Both sides" />}
           {!!card.qr.length && (
             <QrCode

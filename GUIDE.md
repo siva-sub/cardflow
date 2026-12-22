@@ -28,8 +28,8 @@ To scan saved photos, open the **Scanner** tab. Choose a layout first if you nee
 Use images your browser can open, not PDFs.
 
 1. **How to scan** opens a skippable animated guide. **Try a sample card** reads a fictional card with a real QR code and saves it to the current session. You can delete the sample from Review.
-2. Tap **Start camera** once, allow access, and leave **Auto capture** on. Hold the phone still long enough for the green outline (three or more consistent frames, roughly a third of a second on a fast device). Change cards when **Saved** appears. The OCR queue continues separately and resumes after reload. A screen wake lock is requested if available. Switching apps or tabs stops the camera.
-3. Leave a gap between cards and look for **one green outline per card**. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. Choose **Auto detect** again for loose cards.
+2. Tap **Start camera** once, allow access, and leave **Auto capture** on. Hold the phone still long enough for the green outline (a couple of consistent frames). On a dense pile, give the model a moment; it captures every card it can separate in one pass. Change cards when **Saved** appears. The OCR queue continues separately and resumes after reload. A screen wake lock is requested if available. Switching apps or tabs stops the camera. Keep the card inside the visible viewfinder: the preview crops the camera stream to its shape.
+3. Leave a gap between cards and look for **one green outline per card**. In **Auto detect**, overlapping cards are outlined separately when the scanner can see their edges and are saved as separate contacts; **Layout → Overlap** reviews each crop first. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. Choose **Auto detect** again for loose cards.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
 5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
 
@@ -45,13 +45,15 @@ The lists are saved per session, even offline. Each side of a paired scan shares
 
 ## Overlapping cards
 
-Choose **Layout → Overlap** before you add photos or start the camera. If you’re using the camera, tap the shutter. The scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
+**Auto detect** finds the cards it can separate, including overlapping cards, and saves each one. For a pile of cards, upload a photo or hold the camera steady: the app uses contrast and tiled views to look for cards the first pass missed.
+
+Choose **Layout → Overlap** when you want to review each crop before saving. Add photos or tap the shutter; the scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
 
 The scanner stores each selected crop, not the whole photo. White areas can be parts of the card that were covered. If a name, number or QR code is hidden, move the cards apart and scan again. Switch back to **Layout → Auto detect** for hands-free capture.
 
 ## Two-sided cards
 
-Choose **Front & back** on the idle scanner, then **Scan front** or **Upload front**. Show one card at a time. With auto capture on, wait for the front preview and flip the card. For a plain back without a detectable border, tap the shutter or upload the back. Check both previews, then **Save both sides**. Nothing is added to the session until you confirm. To pair an existing scan, open it and choose **+ Add back**.
+Choose **Front & back** on the idle scanner, then **Scan front** or **Upload front**. Show one card at a time. With auto capture on, wait for the front preview and flip the card. For a plain back without a detectable border, tap the shutter or upload the back. Check both previews, then **Save both sides**. Nothing is added to the session until you confirm. To pair an existing scan, open it and choose **+ Add back**. A small on-device image classifier adds a likely front or back side hint in Review; treat it as a suggestion and check the image.
 
 One pair counts as one card. Switch between **Front** and **Back** to see each photo, QR codes and OCR text, adjust a crop or repeat recognition for that side. The contact combines phone numbers, email addresses and links. Your manual field changes take priority, then contact QR details, then the front for single-value fields. **Remove back** drops the reverse image and its suggestions, but keeps your edited contact fields. Deleting the card removes both images.
 
@@ -69,9 +71,9 @@ The scan archive can include a `regions` array for each side that ran the detect
 
 ## Languages
 
-**Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Reread with current settings** there after changing a setting; saved edits are kept. Script recognition does not translate names or set a phone country.
+**Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese, Japanese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Japanese + Latin**, **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Reread with current settings** there after changing a setting; saved edits are kept. Script recognition does not translate names or set a phone country.
 
-Traditional Chinese characters have limited coverage. Japanese, other writing systems, vertical typesetting, complex logos and handwriting are not supported reliably. A QR code may carry other scripts. Always check names and contact details against the image.
+Traditional Chinese characters have limited coverage. Japanese is read for horizontal print; other writing systems, vertical typesetting, complex logos and handwriting are not supported reliably. A QR code may carry other scripts. Always check names and contact details against the image.
 
 ## QR contacts
 
@@ -121,7 +123,7 @@ node tests/deployment.js https://app.cardflow.work/  # test the public site
 
 The deployment check uses a fresh Chromium profile and fictional contacts. It verifies the manifest and offline cache, disconnects the browser, scans the sample and two cards on a printed page, exports a JSON archive and checks the saved contacts after reload. Supply your own Pages URL with its trailing slash to test a fork.
 
-Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 28 MB uncompressed, primarily the ONNX Runtime binary. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The compressed Chinese and Korean weights together add 4.89 MB plus their dictionaries. Model files, QR runtime, icons and font are all packaged locally.
+Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 52 MB uncompressed, primarily the ONNX Runtime binary, card readers and segmentation model. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The Chinese, Japanese and Korean readers add about 9.2 MB plus their dictionaries; the PP-OCRv6 small fallback adds 21.2 MB and is initialized only when a low-confidence card triggers it; the card segmentation model adds about 3.1 MB. Model files, QR runtime, icons and font are all packaged locally.
 
 ## Model & validation
 

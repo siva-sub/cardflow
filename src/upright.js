@@ -70,12 +70,19 @@ function rotate(page, degrees) {
 function evidence(lines) {
   const s = lines.map((l) => l.text).join(' ')
   return (
-    Math.min(16, (s.match(/[\p{Script=Hangul}\p{Script=Han}]/gu) || []).length) +
+    Math.min(16, (s.match(/[\p{Script=Hangul}\p{Script=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]/gu) || []).length) +
     (/\S+@\S+\.[a-z]{2,}/i.test(s) ? 14 : 0) +
     (/(?:\d[ ()+.\-]*){7}/.test(s) ? 5 : 0) +
     (/(?:https?:|www\.|\.(?:com|net|edu|org|co)\b)/i.test(s) ? 6 : 0) +
     Math.min(6, (s.match(/\b[A-Z][a-z]{2,}\b/g) || []).length)
   )
+}
+
+// Some cards (glossy stock, unusual scripts, sparse backs) fool the small page
+// orientation model. A single unreadable line is cheap to replace with a
+// rotation sweep; normal cards with printed text stay on the first result.
+function rank(lines) {
+  return evidence(lines) + 2 * Math.min(lines.length, 8)
 }
 
 export async function upright(page, turn, read) {
@@ -86,13 +93,23 @@ export async function upright(page, turn, read) {
   const skew = tilt(level)
   const first = rotate(level, skew)
   const lines = await read(first)
-  // Sparse cards can confuse a page-orientation model. Only spend a second
-  // recognition pass on uncertain results, and prefer real contact patterns.
-  if (evidence(lines) < 10 && (p[k] < 0.88 || evidence(lines) < 3)) {
-    const alternative = rotate(first, 180)
-    const second = await read(alternative)
-    if (evidence(second) > evidence(lines) + 2)
-      return { page: alternative, lines: second, degrees: (k * 90 + 180 + skew) % 360 }
+  // Sparse cards can confuse a page-orientation model. Try the other right
+  // angles, with a residual tilt estimate for each, and keep a clear winner.
+  if (lines.length < 2 || evidence(lines) < 12) {
+    let best = { page: first, lines, degrees: k * 90 + skew, score: rank(lines) }
+    for (const deg of [0, 90, 180, 270]) {
+      if (deg === (k * 90) % 360) continue
+      const base = rotate(page, deg)
+      const residual = tilt(base)
+      const candidate = rotate(base, residual)
+      const found = await read(candidate)
+      // Prefer a rotation only when it adds meaningful contact evidence or
+      // several readable lines; do not replace a good first read on noise.
+      const score = rank(found)
+      if (score > best.score + 3)
+        best = { page: candidate, lines: found, degrees: (deg + residual) % 360, score }
+    }
+    return { page: best.page, lines: best.lines, degrees: best.degrees }
   }
   return { page: first, lines, degrees: k * 90 + skew }
 }

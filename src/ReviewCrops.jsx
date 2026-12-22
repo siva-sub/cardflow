@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Check, LoaderCircle, Square } from 'lucide-preact'
 import { Dialog } from './Dialogs.jsx'
-import { cropCard } from './card-crop.js'
-import { fit } from './capture.js'
+import { cropDetectedCard } from './card-crop-multi.js'
+import { fit, scanForReview } from './capture.js'
 import * as store from './store.js'
 
 // Review one still at a time. Never fall back to a whole pile as a single contact.
@@ -26,19 +26,13 @@ function ReviewPhoto({ source, close, next, progress }) {
   const [error, setError] = useState('')
   const sid = useRef(store.active().id)
   useEffect(() => {
-    let worker,
-      stopped = false,
-      timeout
-    const release = () => {
-      clearTimeout(timeout)
-      worker?.terminate()
-    }
+    let stopped = false
+    // Warm the OCR worker while the cards are being separated and reviewed, so
+    // the first saved crop does not pay the whole reader cold start.
+    store.prepareReader()
     const failed = () => {
-      release()
       if (!stopped)
-        setError(
-          'Could not separate this image. Try a smaller photo or switch to Auto detect with space between cards.',
-        )
+        setError('Could not separate this image. Try a smaller photo or switch to Auto detect.')
     }
     async function load() {
       const bmp = await createImageBitmap(source)
@@ -48,37 +42,25 @@ function ReviewPhoto({ source, close, next, progress }) {
       }
       const original = fit(bmp, 2800)
       bmp.close()
-      const input = await createImageBitmap(original)
-      if (stopped) {
-        input.close()
-        return
-      }
-      worker = new Worker('./segment.js', { type: 'module' })
-      timeout = setTimeout(failed, 30000)
-      worker.onerror = (event) => {
-        event.preventDefault()
+      try {
+        const result = await scanForReview(original, { timeout: 30000 })
+        if (stopped) return
+        const mask = { width: result.width, height: result.height, labels: result.labels }
+        const cards = result.cards || []
+        const previews = cards
+          .map((card) => {
+            const crop = cropDetectedCard(original, mask, card, { limit: 640, minSide: 0 })
+            return crop ? { id: card.id, src: crop.toDataURL('image/jpeg', 0.9) } : null
+          })
+          .filter(Boolean)
+        setScan({ original, mask, cards, previews, total: previews.length })
+      } catch {
         failed()
       }
-      worker.onmessage = ({ data: mask }) => {
-        release()
-        if (stopped) return
-        if (!mask) return failed()
-        try {
-          const previews = mask.cards.map(({ id }) => ({
-            id,
-            src: cropCard(original, mask, id, 640).toDataURL('image/jpeg', 0.9),
-          }))
-          setScan({ original, mask, previews })
-        } catch {
-          failed()
-        }
-      }
-      worker.postMessage(input, [input])
     }
     load().catch(failed)
     return () => {
       stopped = true
-      release()
     }
   }, [source])
   async function save() {
@@ -87,7 +69,9 @@ function ReviewPhoto({ source, close, next, progress }) {
     setError('')
     try {
       for (const id of selected) {
-        await store.capture(cropCard(scan.original, scan.mask, id), sid.current)
+        const card = scan.cards.find((c) => c.id === id)
+        const crop = card ? cropDetectedCard(scan.original, scan.mask, card) : null
+        if (crop) await store.capture(crop, sid.current)
         setScan((prev) => ({ ...prev, previews: prev.previews.filter((p) => p.id !== id) }))
         setSelected((prev) => prev.filter((n) => n !== id))
       }
@@ -99,6 +83,8 @@ function ReviewPhoto({ source, close, next, progress }) {
       )
     }
   }
+  const previews = scan?.previews || []
+  const allSelected = previews.length > 0 && selected.length === previews.length
   return (
     <Dialog title="Review cards" close={() => !saving && close()} wide>
       {progress && <p>{progress}</p>}
@@ -110,14 +96,26 @@ function ReviewPhoto({ source, close, next, progress }) {
         </div>
       )}
       {scan &&
-        (scan.previews.length ? (
+        (previews.length ? (
           <>
-            <p>
-              Select the cards to save. Check for mixed or missing details. If something is covered,
-              scan that card separately.
-            </p>
-            <div class="mask-grid">
-              {scan.previews.map(({ id, src }) => {
+            <div class="review-note">
+              <p>
+                Found {previews.length} {previews.length === 1 ? 'card' : 'cards'}. Select the cards
+                to save. Check for mixed or missing details. If something is covered, scan that card
+                separately.
+              </p>
+              {previews.length > 1 && (
+                <button
+                  class="link review-all"
+                  disabled={saving}
+                  onClick={() => setSelected(allSelected ? [] : previews.map((p) => p.id))}
+                >
+                  {allSelected ? 'Clear selection' : `Select all ${previews.length}`}
+                </button>
+              )}
+            </div>
+            <div class={`mask-grid${previews.length > 6 ? ' many' : ''}`}>
+              {previews.map(({ id, src }) => {
                 const keep = selected.includes(id)
                 return (
                   <button
@@ -144,7 +142,7 @@ function ReviewPhoto({ source, close, next, progress }) {
         <button class="btn" disabled={saving} onClick={next}>
           {progress ? 'Skip photo' : 'Cancel'}
         </button>
-        {!!scan?.previews.length && (
+        {!!previews.length && (
           <button class="btn primary" disabled={saving || !selected.length} onClick={save}>
             {saving
               ? 'Saving…'

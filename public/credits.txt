@@ -1,15 +1,15 @@
 Cardflow model and data credits
 
-Cardflow 1.6.1 · Copyright 2026 Cardflow contributors.
+Cardflow 1.8.0 · Copyright 2026 Cardflow contributors.
 The application and its modified YOLO field and segmentation models are distributed under the GNU Affero General Public License version 3, without warranty. See licenses.txt.
-Source, trainable model states and build instructions: https://github.com/siva-sub/cardflow/tree/v1.6.1
+Source, trainable model states and build instructions: https://github.com/siva-sub/cardflow/tree/v1.8.0
 Cardflow project: https://github.com/siva-sub/cardflow
 Third-party libraries, fonts, OCR models and datasets retain their own licenses.
 
 Visible card masks: YOLO11n-seg, Ultralytics, AGPL-3.0.
 https://github.com/ultralytics/ultralytics/tree/v8.4.33
 https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt
-Modified for Cardflow: fine-tuned on synthetic business cards with visible-area labels, exported to fixed 384px ONNX and packed using per-channel 8-bit convolution weights.
+Modified for Cardflow: fine-tuned for 1.8.0 on private business-card photos and video frames supplied by the user, synthetic card composites on real and synthetic desks, and EATEN synthetic sprites; exported to fixed 384px ONNX and packed using per-channel 8-bit convolution weights. The private images, labels and training scripts are not distributed.
 
 Business-card layout: YOLO11n, Ultralytics, AGPL-3.0.
 https://github.com/ultralytics/ultralytics/tree/v8.4.33
@@ -23,7 +23,11 @@ Unmodified detector, orientation classifier, recognizer and vocabulary. Browser 
 
 PaddleOCR, PaddlePaddle Authors, Apache License 2.0.
 Chinese: https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx
+Japanese: https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx
 Korean: https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx
+Fallback (low-confidence non-Hangul lines only): PP-OCRv6 small rec, revision b8f84f0b80c529de40b4fbb3544b84fa7233a513
+https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx
+Unmodified ONNX recognizer (21.2 MB) and character list converted from the model YAML with CTC blank and space.
 Modifications: large float kernels quantized to signed 8-bit storage per output channel,
 unused constants removed, character lists converted from YAML to JSON with CTC blank and space.
 
@@ -36,6 +40,13 @@ https://huggingface.co/datasets/lica-world/lica-dataset
 Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
 Modifications: text components split into lines, assigned new field labels and converted to numerical features.
 No dataset images, scans or third-party contact lists are distributed with this application.
+
+EATEN synthetic business-card dataset (ICDAR 2019):
+https://github.com/beacandler/EATEN
+Supplied locally by the user. The repository has no explicit licence file. The 1.8.0 segmentation weights were trained with EATEN train sprites; EATEN images and text are not distributed. A no-EATEN checkpoint is kept locally for a licence-clean rebuild if needed.
+
+Cardflow front/back side classifier (linear coefficients):
+Trained on 190 human-verified card sides from private user photos and video frames. It uses 18 visual statistics and 13 OCR-derived features; no images or contact text are distributed.
 
 The QR reader uses ZXing-C++ (Apache License 2.0) via zxing-wasm.
 https://github.com/zxing-cpp/zxing-cpp

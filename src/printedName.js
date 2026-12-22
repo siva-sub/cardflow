@@ -1,6 +1,7 @@
 // Prefer an explicit field label over the size of a line of print. A signature
 // or a second script can be larger than the actual name on a labelled card.
-const nameLabel = /^(?:full name|name|nama(?: penuh)?|姓名|성명|이름)\s*(?:[:：﹕–—-]\s*(.*))?$/iu
+const nameLabel =
+  /^(?:full name|name|nama(?: penuh)?|姓名|氏名|お名前|성명|이름)\s*(?:[:：﹕–—-]\s*(.*))?$/iu
 const idHeader =
   /^(?:(?:national |permanent resident )?(?:identity|identification) card|(?:nric|identity card|id card) (?:no|number))\b/i
 const birth =

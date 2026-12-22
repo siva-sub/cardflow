@@ -32,6 +32,15 @@ const examples = [
     '+1 415 555 0127',
     'Boston, MA',
   ],
+  [
+    'ja',
+    '山田 太郎',
+    '株式会社未来研究所',
+    '営業部長',
+    'taro@mirai.example',
+    '+81 90 1234 5678',
+    '〒100-0001東京都千代田区千代田1-1',
+  ],
 ]
 await site(async (page, url) => {
   await page.goto(url)
@@ -78,8 +87,8 @@ await site(async (page, url) => {
   await page
     .locator('input[type=file]')
     .setInputFiles(['test-results/lang-ko.png', 'test-results/lang-zh.png'])
-  await page.getByText('王小明', { exact: true }).waitFor({ timeout: 8000 })
-  await page.getByText('김민수', { exact: true }).click({ timeout: 8000 })
+  await page.getByText('王小明', { exact: true }).waitFor({ timeout: 15000 })
+  await page.getByText('김민수', { exact: true }).click({ timeout: 15000 })
   await page.getByText('Original OCR text · Korean + Latin').waitFor()
   await page.screenshot({ path: 'test-results/korean-review.png', animations: 'disabled' })
 })

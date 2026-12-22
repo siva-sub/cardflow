@@ -5,8 +5,9 @@ import * as ort from './ort.wasm.min.mjs'
 import { retryType, recoveredText } from './contact-lines.js'
 import { upright } from './upright.js'
 import { readingLight } from './lighting.js'
-import { multilingual } from './scripts.js'
+import { multilingual, warmScripts, lowConfidenceV6 } from './scripts.js'
 import { detectFields } from './detect-fields.js'
+import { sideFromCanvas, refineSide } from './card-side.js'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 
 const local = (file) => new URL(file, self.location.href).href
@@ -223,6 +224,15 @@ async function readText(original, engine, mode) {
     console.warn('Additional script recognition unavailable', error)
     engine.scriptFailed = true
   }
+  // Auto mode only: try PP-OCRv6 small rec on uncertain non-Hangul lines. It
+  // is lazy-loaded and keeps the first pass when no line improves enough.
+  if (mode === 'auto') {
+    try {
+      result = await lowConfidenceV6(page, result)
+    } catch (error) {
+      console.warn('Low-confidence recognizer unavailable', error)
+    }
+  }
   return result.filter((l) => l.text).sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
@@ -257,6 +267,9 @@ self.onmessage = async ({ data }) => {
     // No reply: the next message is a real scan and shares this promise.
     try {
       await (models ??= loadModels())
+      // Best-effort: an older cache without the Japanese weights must not
+      // break Latin OCR or the first real scan.
+      warmScripts().catch(() => {})
     } catch {
       models = undefined // A capture can retry if the cache was still being installed.
     }
@@ -267,6 +280,12 @@ self.onmessage = async ({ data }) => {
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
     ctx.drawImage(bitmap, 0, 0)
     const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+    let side
+    try {
+      side = sideFromCanvas(ctx.canvas)
+    } catch {
+      /* side classification is optional; OCR still runs */
+    }
     bitmap.close()
     const [codes, text] = await Promise.allSettled([
       readBarcodes(image, {
@@ -299,7 +318,28 @@ self.onmessage = async ({ data }) => {
         console.warn('Visual field detection unavailable. Keeping text-based fields.')
       }
     }
-    self.postMessage({ lines: [], ...text.value, qr, error, layout })
+    // The visual side model runs before OCR. If OCR read identity or contact
+    // evidence, refine the front/back decision with the text model; sparse or
+    // decoration-only sides keep the visual result.
+    let finalSide = side
+    if (text.status === 'fulfilled') {
+      try {
+        finalSide =
+          refineSide(side, text.value?.lines ?? [], qr, layout?.regions?.length ?? 0) ?? side
+      } catch {
+        /* keep the visual prediction */
+      }
+    }
+    self.postMessage({
+      lines: [],
+      ...text.value,
+      qr,
+      error,
+      layout,
+      side: finalSide?.side,
+      sideConfidence: finalSide?.confidence,
+      sideSource: finalSide?.source,
+    })
   } catch (error) {
     console.error(error)
     self.postMessage({ lines: [], qr: [], error: 'Image processing' })

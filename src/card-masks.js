@@ -1,5 +1,5 @@
 // YOLO11-seg: each column has [cx, cy, w, h, card probability, ...mask weights].
-function selectBoxes({ data, dims: [, , n] }, w, h, dx, dy, confidence, iou) {
+function selectBoxes({ data, dims: [, , n] }, w, h, dx, dy, confidence, iou, maxCards = 12) {
   const candidates = []
   for (let i = 0; i < n; i++) {
     const score = data[4 * n + i]
@@ -24,7 +24,7 @@ function selectBoxes({ data, dims: [, , n] }, w, h, dx, dy, confidence, iou) {
       return intersection > iou * (a.area + b.area - intersection)
     })
     if (!duplicate) keep.push(a)
-    if (keep.length === 12) break
+    if (keep.length >= maxCards) break
   }
   return keep
 }
@@ -44,7 +44,7 @@ function samples(length, pad, size, cells) {
 export function decodeCardMasks(
   outputs,
   { width, height, scale, dx, dy },
-  { confidence = 0.4, iou = 0.55 } = {},
+  { confidence = 0.4, iou = 0.55, maxCards = 12 } = {},
 ) {
   const det = outputs.find((t) => t.dims.length === 3)
   const proto = outputs.find((t) => t.dims.length === 4)
@@ -69,7 +69,7 @@ export function decodeCardMasks(
     size = Math.max(w + 2 * dx, h + 2 * dy)
   const labels = new Uint8Array(w * h),
     cards = []
-  const boxes = selectBoxes(det, w, h, dx, dy, confidence, iou)
+  const boxes = selectBoxes(det, w, h, dx, dy, confidence, iou, maxCards)
   if (!boxes.length) return { width: w, height: h, labels, cards }
 
   const xs = samples(w, dx, size, cols),

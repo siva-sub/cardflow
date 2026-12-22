@@ -134,15 +134,16 @@ export function Settings({ close, settings, updates, installer, showInstall }) {
         <label>
           Printed text
           <select value={settings.mode} onChange={(e) => store.settings({ mode: e.target.value })}>
-            <option value="auto">Auto · Latin, Chinese, Korean</option>
+            <option value="auto">Auto · Latin, Chinese, Japanese, Korean</option>
             <option value="latin">Latin only · fastest</option>
             <option value="zh">Chinese + Latin</option>
+            <option value="ja">Japanese + Latin</option>
             <option value="ko">Korean + Latin</option>
           </select>
         </label>
         <p class="small">
           Auto checks each line separately. For best results, use horizontal print. Chinese coverage is
-          mainly Simplified.
+          mainly Simplified; Japanese kana and common kanji are supported.
         </p>
         <label class="pair">
           Visual field detection
@@ -420,6 +421,9 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
           </div>
           {!!source.correctedDegrees && !source.fixed && (
             <small class="correction">Auto-straightened</small>
+          )}
+          {source.predictedSide && (
+            <small class="correction">Likely {source.predictedSide} side</small>
           )}
           {source.qr.map((text, i) => (
             <QRSource

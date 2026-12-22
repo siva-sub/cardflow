@@ -84,6 +84,7 @@ const options = {
     detector: 'src/detector.js',
     reader: 'src/reader.js',
     segment: 'src/segment.js',
+    'card-scan': 'src/card-scan.js',
   },
   outdir: 'dist',
   bundle: true,

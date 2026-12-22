@@ -12,6 +12,141 @@ Research included [CardSnaply](https://github.com/ersamirdhakal/CardSnaply) for 
 - [LICA](https://huggingface.co/datasets/lica-world/lica-dataset), Lica World, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). All 28 business-card layouts in this public mixed-design sample supplied 131 additional manually tagged component lines. They were used for training, not as a test set. Counts include decorative text and both sides of templates. Text boxes were converted into approximate line geometry. No templates or images are bundled in the PWA.
 - [Doctor Business card](https://www.kaggle.com/datasets/swastika3647/doctor-business-card), Swastika3647, CC0. This is a six-page PDF, not a labeled contact table. A separate spot check used ten manually bounded crops from the first page. It was not included in training.
 
+## Real-card training sprint (1.8.0)
+
+A private local dataset was built from 56 phone photos and four phone videos. It was used to retrain the card segmentation model, add a front/back side classifier and rebuild field extraction. Raw images, contact text, crops, labels and evaluation values stay in `.cache/card-training/`, which is gitignored; this section reports aggregate counts and neutral IDs only.
+
+### Local dataset
+
+| Item | Count |
+| --- | ---: |
+| Photos / videos processed | 56 / 4 |
+| Sources (photos + selected video frames) | 291 |
+| Card instances | 437 |
+| Unique card sides | 399 (69 photo, 330 video) |
+| Complete sides | 329 |
+| Sides flagged clipped, occluded or fragment | 70 |
+| Verified front/back sides | 195 (138 front, 57 back, 2 unknown) from 156 cards |
+| Clean train-only sides | 180 (plus 17 optional low-resolution single-card sides) |
+| Front/back card groups in video | 31, extended by visual review to 195 sides |
+| Cards with a manual count target | 21 cards in `144822`, 8 in `144634`, 1 in each single-card scene |
+| Verified geometry scenes / instances | 21 / 56; holdout subset 14 scenes / 44 cards, exact-geometry subset 13 scenes / 23 cards |
+| Clean card-free desk frames | 86 |
+| Holdout sides / training sides | 103 / 296, with 0 leaked side IDs and 0 leaked instances |
+
+Each side has a rectified crop, quality flags, source IDs and geometry provenance. For the final evaluation, `144822` was re-annotated with 21 manual rotated quads and occlusion-cut visible polygons, and `144634` with eight refined quads showing only image-border clipping; the old axis-aligned boxes are kept for comparison. The 144822 masks are manual estimates with about 10-25 px corner uncertainty, so they are scored with tolerance and count-level checks as well as the standard mask metric. A precision-first ORB plus homography and aligned grayscale NCC pass merged 25 multi-source sides and flagged 25 ambiguous pairs for review. Video sides use stable `side-0070` to `side-0399` IDs. They are noisier than photo sides: the 15-minute handheld video contains dense piles, hands and rough whole-frame boxes, so training used a clean subset rather than every crop. The holdout covers 26 photos, including the dense first-session scenes and the photos sharing sides with `144822`/`144634`/`144534`/`144655`/`150803`, plus all of video `151012`; the train pool is the remaining 30 photos and videos `151307`/`153156`/`153505`. The earlier 36/363 split did not treat `151012` frames as holdout and was corrected before the 1.8 evaluation; `151012` was never in a real training split.
+
+EATEN supplied a synthetic Chinese-card training and evaluation pool: all 200,000 annotations were mapped to Cardflow fields, a 10,000-card subset was extracted with 10,000 sprites and 1.17 million line labels, and a 200-card end-to-end extraction check was run. The EATEN repository has no explicit licence file. Its images, text and derived weights therefore stay local under `.cache/card-training/` and are not redistributed; the shipped models use the user's own cards, public training data already credited in the app and synthetic renders.
+
+For the 1.8 fine-tune the clean split used 171 train-only real sides (29 photo and 142 clean video; no holdout side), 30 validation sides and 36 photo holdout sides, plus EATEN train sprites, 129 real/synthetic backgrounds and synthetic card scenes. Video `151012` and its 67 sides were also held out and were not used in training. The YOLO set held 1,047 training images and 320 validation images. No holdout side or holdout scene was used as a training sprite. The audit below separates holdout scenes from seven verified scenes whose sides were in the training pool.
+
+### All-card capture
+
+**Auto detect** now finds every card it can separate in an upload or camera pass, including overlapping cards.
+
+- Upload runs a full-frame pass and a CLAHE contrast pass at confidence 0.40. A 3x3 tile pass is kept only as a fallback when both find nothing, or inside **Layout → Overlap** review. The decoder caps a photo at 32 cards and a camera batch at 16.
+- For overlapping cards, each card's crop uses its own visible mask; covered pixels are filled white and the front card is not read twice. Edge and whole-frame fallbacks remain for very large or cropped cards.
+- **Layout → Overlap** still reviews each crop before saving. Its review grid handles 6 to 30 crops without horizontal overflow at 320 to 1440 pixels.
+- The camera uses a light live pass for quads and a capture-time full scan for cleaned masks. The live path falls back to CLAHE on empty passes and to edges every third empty frame; the capture scan adds 2x2 tiles when tracked cards are small.
+- The capture gate uses two consecutive frames and 180 ms instead of three frames and 270 ms, with a 40 px or 6% corner tolerance. On a dense pile, the capture scan saves all clean cards it finds, not only the card that triggered the gate. Scan-only history entries suppress recapture while a card stays in frame.
+- The camera asks the browser for an aspect ratio that matches the viewfinder. This matters for portrait phone streams: the desktop viewfinder shows only the middle band of a portrait stream unless the camera matches it. A card outside the visible viewfinder is not scanned; this is a framing limit, not a detector fallback.
+
+Real-photo results with the shipped 1.8 model and `full+CLAHE` at confidence 0.40 are mixed and deliberately reported as such:
+
+| Scene | Manual target | 1.8 result | Notes |
+| --- | ---: | ---: | --- |
+| `144634` | 7 cards plus a dark fragment | 9 saved: 8 target cards plus 1 clothing false positive | All 8 including the clipped cards, dark card and blue card are cropped; OCR on the dark and glossy cards is still weak |
+| `144822` | 21 cards (manual rotated quads; occlusion-cut visible polygons) | 17 detections | 10 match by centre count, 5 match the visible polygons; false positives are clothing, keyboard edge and 2-3 fragments; 11 cards missed in the pile |
+| `144534` | 1 | 2 saved: target plus a top-left stack strip | The target card is complete and clean |
+| `144655` | 1 | 1 | Low-contrast card found with CLAHE |
+| `150803` | 1 | 1 | Portrait card found; stored text is rotated |
+| `144536` | 2 | 1 | Misses `side-0043` |
+
+The old model found 5 of 7 cards on `144634`, 23 boxes on `144822` with several keyboard and clothing false positives, and 0 on `144534`, `144655` and `150803` before the edge and contrast fallbacks. The shipped model improves recall on the exact cards but still misses about half of a dense 21-card pile and adds a few clothing/keyboard false positives. 3x3 tiles and flip TTA were rejected for the default path because they lowered precision more than they added cards (see the segmentation section).
+
+`node tests/multi-card.js` covers three separate cards, overlapping cards, a low-contrast white card, six cards with six correct names, a camera batch of three with no duplicates while held, a second batch without duplicates, overlap review select-all and no overflow from 320 to 1440 pixels. `node tests/regions.js`, `tests/sides.js` and `tests/browser.js` cover the older single-card, paired-side and offline flows. `tests/camera-replay.js` feeds a fictional overlap scene through a MediaStream.
+
+### Field extraction and Japanese
+
+Forty-two photo sides with verified contact labels were evaluated before and after the 1.8 parser, country inference, orientation work and OCR routing. All 42 are front sides; the expanded 399-side video set is labelled separately and is not part of this field score.
+
+| Metric on 42 verified fronts | 1.7.5 | 1.8.0 parser | 1.8.0 plus OCRv6 fallback |
+| --- | ---: | ---: | ---: |
+| Exact full contact | 3/42 (7.1%) | 19/42 (45.2%) | 21/42 (50.0%) |
+| Exact full contact without address | 5/42 (11.9%) | 23/42 (54.8%) | 26/42 (61.9%) |
+| Name F1 (TP) | .725 (29) | .786 (33) | .833 (35) |
+| Title F1 (TP) | .675 (26) | .911 (36) | .927 (38) |
+| Company F1 (TP) | .364 (14) | .763 (29) | .789 (30) |
+| Phone F1 (TP) | .721 (44/57) | .920 (52/57) | .956 (54/57) |
+| Email F1 (TP) | .916 (38) | .952 (40) | .941 (40) |
+| Website F1 (TP) | .828 (24) | .828 (24) | .833 (25) |
+| Address F1 (TP) | .348 (12) | .725 (25) | .714 (25) |
+| Notes F1 (TP) | 0 | .602 (37/69) | .661 (40/69) |
+
+The 1.7.5 phone count includes four fax numbers; 1.8 moves fax out of Phone into Notes and relabels those four sides, so both columns are measured on the 57 phone numbers. Exact full contact rose from 3/42 to 19/42 and to 21/42 with the OCR fallback; without address it reaches 26/42. The offline audit candidate scored 22/42 full in Python; the one-contact difference in the browser comes from canvas resampling on four hard lines, and is reported as integrated, not as the best offline number.
+
+The largest gains came from a rewritten line parser, a country inference module for local phone formats, a stricter visual layout guard, an alternate-rotation fallback and a faster multilingual router. Orientation accuracy went from 40/42 to 42/42. Before the fallback, `side-0004` was read at 90 degrees and yielded one line; it now yields 14 lines. `side-0034` went from two lines at -12 degrees to four lines at 168 degrees. Both remain limited by OCR glyph quality, not rotation. Fax labels are now removed from Phone and kept as `FAX` entries in Notes; a composite CJK heading splits its role into Title and its credentials into Notes; notes improved from 0 to 37/69. The visual guard only fills a Name, Company or Title the parser left empty; on the final parser it lost no fields and fixed one more contact without address.
+
+**PP-OCRv6 small fallback.** A gated PP-OCRv6 small recognizer (21.2 MB FP32 ONNX, 5.2M parameters, Apache-2.0, 50 languages including Japanese) is loaded on demand after the shipped reader. It is used only when a non-Hangul line has confidence below 0.88 and the new reading is at least 0.03 more confident; if a card has at least three low-confidence lines or mean confidence below 0.85, all its non-Hangul lines are eligible. On the 42 sides the offline audit replaced 38 of 404 lines across 12 sides and gained 14 field true positives with no losses. In the browser integration the reader changes text on 11 sides, gains two exact full contacts and three without address, and raises field true positives on name, title, company, phone, website and notes with no losses. Final per-field F1: name .833, title .927, company .789, phone .956, email .941, website .833, address .714 and notes .661. Korean-Hangul lines are never replaced; the Korean reader stays. All-lines PP-OCRv6, replacing Indra, or using PP-OCRv5 Japanese for Latin lines all lost fields in tests. Browser WASM timing was about 30-60 ms per triggered line plus 0.5-1 s model load and init; average added cost across the 42 sides is about 0.23 s per side, with the worst card about 2.3 s. The recognizer payload rises from 9.63 MB to 30.79 MB. The 42-side sample is small, so this is a measured fallback, not a universal OCR replacement.
+
+Preprocessing sweeps on the OCR-limited sides did not produce a safe default change. For `side-0004` (silver embossed text on blue), the red channel read better fragments and ran faster, but no variant recovered complete fields; `side-0034` did not improve with rotation, upscaling or CLAHE; `side-0009`, `side-0032` and `side-0037` are dominated by confidently wrong glyphs. A red-channel retry for blue/silver cards is a future low-confidence experiment, not shipped.
+
+Japanese horizontal print is read with PP-OCRv5 Mobile, lazily cached with the Chinese and Korean readers. A Japanese fixture checks company, title, name, phone and postal address; Japanese postcode marks misread as `テ` or `亍` are repaired to `〒`, and postal codes are no longer mistaken for phone numbers. On the three Japanese photo sides, phone, email, name and company recall reached 3/3, title 2/3 and address 1/3 before the OCRv6 fallback; no-address Japanese exactness rises from 1 to 2 with it. Traditional Chinese remains limited, and vertical print, handwriting and other scripts are not reliable.
+
+The EATEN CJK-only line classifier reached 0.799 macro F1 on EATEN test OCR lines but destroyed Latin accuracy when used alone (Kaggle valid 0.342 macro F1, LICA 0.325). On 39 labelled real CJK lines, the production weights scored 23 correct versus 15 for the EATEN candidate; routing only the CJK lines therefore did not improve any of the 42 extracts. No EATEN field weights shipped. The EATEN corpus was used for segmentation training; its field results shaped the fax and notes work instead.
+
+### Front and back side classifier
+
+A small on-device classifier labels a likely front or back side. It reads 18 visual statistics from a 64x40 thumbnail (luminance, saturation, edge density, ink layout, aspect ratio, crop size) and, when OCR has run, 13 OCR-derived features. It uses no contact values and runs in a few milliseconds. Capture expanded the human-verified labels to 195 sides (138 front, 57 back, plus 2 unknown); after five duplicate frames were removed, 190 sides from 156 cards remained (136 front, 54 back). The evaluation is grouped by card:
+
+| Method | Card-grouped test sides | Leave-one-card-out | Cross-validation |
+| --- | ---: | ---: | ---: |
+| Visual only, 18 features | 47/60 (78.3%) | 70.5% | 70.5% |
+| OCR only, 13 features | 53/60 (88.3%) | 83.7% | 84.2% |
+| OCR plus visual, 31 features | 53/60 (88.3%) | 83.2% | 82.6% |
+| Visual first, OCR refinement | - | - | 82.6% |
+
+The earlier 99-side model scored 92.1% on its smaller test split and 81.8% leave-one-card-out. The larger, more diverse and corrected label set gives the lower, more honest numbers above. The app ships the visual model before OCR and refines it after OCR when identity or contact evidence exists; it also stores a `sideSource`. Review shows **Likely front side** or **Likely back side**, and a back-only row gets a **Back** tag. It is a suggestion, not a verified label: probabilities sit near 0.5, the classifier does not abstain, backs come mainly from one video, photo sides are mostly fronts, and some sides were relabelled after review. OCR-only features inherit OCR coverage and fail on non-text backs. Keep the rule and user review as the fallback; the side label never changes which fields are read.
+
+### Camera replay and latency
+
+Four supplied videos are portrait 1080x1920. A synthetic camera replay test (`tests/camera-replay.js`) feeds a fictional overlap scene through a MediaStream. With the shipped 1.8 model and OCRv6 fallback it measured p50 227 ms and p95 333 ms per live analysis, 3.83 analyses per second, first capture at 1.50 s, three rows saved, and no recapture while held for 9.5 s. The synthetic overlap crops retained their own colours (blue contamination 0.001, red 0.000). The same test on the 1.7-style build passed at p50 382 ms, p95 628 ms, 2.38 analyses per second and first capture at 2.48 s.
+
+The light live split cut worker time by about 18%, and the faster multilingual OCR path removed most of the end-to-end lag. Keeping 1024 px working resolution preserved recall; exports of old weights at 320 or 256 px were faster but lost most cards, so they were not shipped. The capture gate now uses two frames and 180 ms, and the capture scan saves every clean card it finds; on the replayed `151012` pile this raised saved rows from 3 (old model/build) to 13. Single close-ups remain fragile: `153156`, `153505` and `151307-e2` still saved 0 rows in the real-video replay, even though direct worker tests found the card on selected frames (`153156` at the mid-sequence card, `153505` at 1.5 s, `151307-e2` on several pile frames). The replay skipped 54 and 99 frames in two windows while the worker and OCR queue ran, cards were held briefly or sat at the viewfinder edge, and the 720x1280 replay stream is lower contrast than the photos. The upload path recovered sides from all four videos. The retrained model, 2-frame gate and capture-all logic are real gains for dense scenes; low-contrast single-card live capture is improved but not solved.
+
+A framing limit remains: desktop viewfinders are landscape, so a raw portrait stream shows only the middle band (about 43% of video height unless the camera honours the aspect hint). The app requests a matching aspect ratio; a card outside the visible preview is not scanned. Quality-aware best-frame selection and a native 320 px live model remain future work; both need real-device testing.
+
+### Segmentation fine-tune
+
+The GPU was unavailable at the start of the sprint (a full-chip reset with no passwordless recovery), and CPU fine-tuning was measured as unviable: 80 iterations at 256 px on 320 images took 10-12 minutes on a loaded 16-core host, with workers forced to zero and 13-60 minutes per epoch projected. After the machine was rebooted, the RTX 2050 4 GB came back and the prepared pipeline ran.
+
+YOLO11n-seg was fine-tuned from the earlier refit checkpoint at 384 px, batch 12, AdamW, learning rate 6e-4, cosine schedule, flips, scale, translation and HSV variation, with mosaic and copy-paste off. The controlled 12-epoch runs used 171 clean train-only real sides, synthetic composites on real desk backgrounds, synthetic anchor scenes and, in the EATEN variants, EATEN train sprites. A final all-data run used 1,708 training images: 1,264 composites (193 expanded real train sides including all clean train sides, EATEN sprites, real and synthetic desks), 288 synthetic anchor and clutter images, 21 real photo repeats and 135 hard-negative crops mined from train-only sources, with 458 validation images. No holdout side or scene was used for training or selection; the refined holdout has 14 scenes and 44 cards, of which 13 scenes and 23 cards have exact geometry (no approximate 144822 boxes).
+
+| Run | Data and schedule | 14-scene holdout: mAP50 / mAP50-95 / P / R / exact scenes | 13-scene exact: mAP50 / R / exact | Manual 5 scenes exact |
+| --- | --- | ---: | ---: | ---: |
+| 1.7.5 production | Synthetic only, 384 px | 0.129 / 0.081 / 0.529 / 0.204 / 0.29 | 0.396 / 0.391 / 0.31 | 0.20 |
+| e12, shipped 1.8.0 | 1,047 images, 12 epochs, EATEN included | 0.575 / 0.369 / 0.675 / 0.614 / 0.71 | 0.951 / 0.957 / 0.77 | 0.60 |
+| e12-clean (no EATEN) | 867 images, 12 epochs | 0.569 / 0.323 / 0.675 / 0.614 / 0.64 | 0.907 / 0.913 / 0.69 | 0.40 |
+| e12-clean22 | 22 epochs, same data | 0.588 / 0.392 / 0.636 / 0.636 / 0.57 | 0.947 / 0.957 / 0.62 | Not run |
+| ext-clean | 1,068 images, best epoch 17, 135 hard negatives | 0.501 / 0.319 / 0.641 / 0.568 / 0.86 | 0.911 / 0.913 / 0.92 | 0.80 |
+| ext-eaten | 1,328 images, 6 epochs, EATEN and hard negatives | 0.568 / 0.350 / 0.730 / 0.614 / 0.79 | 0.949 / 0.957 / 0.85 | 0.60 |
+| all-data e22 | 1,708 images, 22 epochs, 135 hard negatives and EATEN | 0.556 / 0.339 / 0.711 / 0.614 / 0.71 | 0.947 / 0.957 / 0.77 | 0.60 |
+| e12 + all-data soup (e18) | Weight average of e12 and all-data e18 | 0.588 / 0.365 / 0.675 / 0.614 / 0.71 | 0.951 / 0.957 / 0.77 | 0.60 |
+
+The controlled 12-epoch comparison (e12 versus e12-clean) attributes +0.054 mAP50, +0.045 recall and +0.07 scene exactness on the earlier 14-scene holdout to EATEN, with a smaller +0.044 recall and +0.08 exactness on the refined set. Hard-negative training raised precision and scene exactness for the clean model but suppressed recall on dense piles and on the second card of `144536`; clean22 overfit.
+
+A final all-data run used every non-holdout source: 1,708 training images including 1,264 composites, 135 hard-negative crops, all clean real sides and more EATEN sprites. It reached 0.556 mAP50 and 0.614 recall on the refined holdout, with 0.71 exact scenes; a 0.5 weight average with e12 ("soup") reached 0.588 mAP50 but 0.365 mAP50-95 and 0.71 exact scenes, with one more false positive than e12 on the exact set and the same 27 true cards on the 14-scene holdout. All-data and soup were therefore effectively tied with e12: the soup gained 0.013 mAP50 and lost 0.004 mAP50-95, while e12 kept the better precision and mAP50-95 on the exact set. The 22-epoch, extended and soup variants were not shipped; e12 was kept as the best validated balance of precision, exactness, dense-pile recall and tested app behaviour. No 512 px or native 320 px model was trained in the timebox; 320 and 256 exports of the old weights lost recall badly and were rejected.
+
+Per-scene on the refined holdout, the shipped model saves `144634` at 8 of 8 target cards plus one clothing false positive, `144534`, `144655` and `150803` at 1/1, `144536` at 1/2 (misses `side-0043`) and `144822` at 16 detections against 21 manual cards: 10 match by centre count, 5 match the occlusion-cut visible polygons, and 6 are false positives (clothing, keyboard edge and fragments). Dense-pile recall remains the main weakness; no model reached half of `144822`.
+
+The old 3x3 tiled upload preset and flip TTA were calibrated for the old model and over-detect with the fine-tuned one: e12 holdout full+CLAHE gives P 0.800 and exact 0.71, flip TTA 0.674/0.64, 3x3 tiles 0.418/0.21. The 1.8 app therefore uses full plain plus CLAHE at confidence 0.40 by default, keeps 2x2 tiles only for small-card capture and fallback, and uses no flip TTA. A tile-only confidence of base+0.15 reduced false positives from 19 to 14 on `144822` at the cost of one true card; it is not the default. Browser ORT Web (WASM, one thread, loaded shared machine) measured e12 at 418 ms median, 450 ms p95 and 371 ms minimum per 384 view, comparable to or faster than the old model; the app still measured about 1-2 s of end-to-end upload work once OCR is included.
+
+The packaged `models/segments/trainable.npz` and `cards.onnx` are the e12 weights. The training scripts, composites, private photos/video frames and labels stay in `.cache/card-training/`. EATEN's repository has no explicit licence file; the dataset was supplied by the user, who chose to ship the EATEN-trained weights after seeing the measured trade-off. No EATEN images or text are distributed in the app. A licence-clean no-EATEN checkpoint is kept locally (`export-ft-noeaten`) for a future swap if clearance is needed.
+
+### Reproduce locally
+
+The [literature review and engineering notes](docs/CARD-TRAINING-RESEARCH.md) collect the papers, vendor benchmarks and experiment ideas behind these choices. The private scripts live in `.cache/card-training/scripts/` (`capture`, `fields`, `train`, `eaten`, `stream`, `helper-video`). `node tests/multi-card.js` and `node tests/camera-replay.js` are self-contained browser regressions using fictional cards. `npm test` runs 75 unit tests covering the parser, country inference, side classifier, OCR fallback policy and existing field cases. The real-card dataset, labels, crops and evaluation JSON stay local and are not part of the repository or the deployed site.
+
 ## Historical line classification on the supplied split
 
 A subsequent audit found three byte-identical images present in both the original training and validation sets. The historical numbers below use the supplied split, not an independent holdout. See the [grouped comparison](FIELD-DETECTION.md) for the current experiment.

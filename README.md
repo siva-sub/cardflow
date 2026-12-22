@@ -38,13 +38,13 @@ The screenshots use fictional contacts and a simulated camera feed.
 ## Features
 
 - **Check a batch.** Tap **Check cards** in a session. Compare each photo with the details below it. Swipe right for **Correct**, left for **Review**. Open **Review** to fix the flagged cards one at a time. Use **Correct → Export correct cards** to leave unchecked cards out of an export.
-- **Separate overlapping cards.** Choose **Layout → Overlap**, add a photo or tap the shutter, then review the individual crops. Select only the crops you want to save. [How the model was trained and tested](SEGMENTATION.md).
+- **Capture a group of cards.** **Auto detect** finds the cards in a photo or camera frame, including overlapping cards, and saves each one as its own contact. Landscape photos hold up to 32 cards and a camera batch up to 16. A very dense pile may still need **Layout → Overlap** or a second photo. [How the model was trained and tested](SEGMENTATION.md).
 - **Read tricky layouts.** If a business card is missing details after the first pass, the scanner checks the printed layout with a small on-device YOLO11n model. It helps distinguish a name from a company or job title. [See the comparison](FIELD-DETECTION.md).
-- **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**.
+- **Scan both sides as one contact.** Tap **Front & back**, scan the front, then flip the card. Check the previews and tap **Save both sides**. Already scanned the front? Open it and tap **+ Add back**. A small on-device classifier adds a likely front/back hint in Review for single-side scans.
 - **Correct a field without retyping.** In Review, tap **Pick text**, choose the right line on the photo, select the field it belongs in and tap **Use text**. Check your changes before saving.
 - **Scan a stack or a whole table.** Tap **Layout** and pick the picture that matches your cards: one, side by side, stacked, or four. For a larger sheet, adjust **Custom grid** and check the preview.
 - **Straighten tilted cards.** The scanner corrects rotation and perspective. If it misses an edge, use **Crop & rotate** to drag the four corners yourself.
-- **Read print and QR codes together.** Automatic recognition checks Latin text, Simplified Chinese and Korean line by line. A single card can use more than one script. QR links never open automatically.
+- **Read print and QR codes together.** Automatic recognition checks Latin text, Simplified Chinese, Japanese and Korean line by line. A single card can use more than one script. QR links never open automatically.
 - **Keep events separate.** Name a session after a conference or meeting. Resume it later, or search all sessions from **Contacts**.
 - **Group duplicates without losing the originals.** Cardflow matches personal email addresses or a name and phone number. A shared office number alone won’t merge two people. Set the default country in **Settings** to normalize local numbers.
 
@@ -103,7 +103,7 @@ Open the installed app online once and wait for **Offline ready**. After that yo
 
 Cardflow downloads its recognition models from the same site as the app. It doesn’t upload your scans, send them to an OCR service, or sync your address book. **Export important contacts before clearing browser data or uninstalling.** The JSON archive is for your records; there is no in-app restore yet.
 
-Check small print and email addresses before importing. Glare, curved cards and touching edges can confuse the scanner. Traditional Chinese coverage is limited. Vertical text, handwriting and other scripts aren’t reliable. [Read the test results and limitations](EVALUATION.md).
+Check small print and email addresses before importing. Glare, curved cards and touching edges can confuse the scanner. Traditional Chinese coverage is limited. Japanese is read for horizontal print; vertical text, handwriting and other scripts aren’t reliable. The camera scans what is inside the viewfinder, so keep card edges in view; a very low-contrast card on a pale desk can still be missed by live capture and is better added as a photo. [Read the test results and limitations](EVALUATION.md).
 
 ## Run it yourself
 

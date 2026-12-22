@@ -14,10 +14,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify and extract Cardflow v1.7.5
+      - name: Verify and extract Cardflow v1.8.0
         run: |
-          curl -fsSL --retry 3 -o scanner.zip https://github.com/siva-sub/cardflow/releases/download/v1.7.5/cardflow-pages-v1.7.5.zip
-          echo "e5ae808abba081e2604764f9460759009922af96c1d7ef3abf6b5b62dc66391a  scanner.zip" | sha256sum -c -
+          curl -fsSL --retry 3 -o scanner.zip https://github.com/siva-sub/cardflow/releases/download/v1.8.0/cardflow-pages-v1.8.0.zip
+          echo "07d53d3e27e2d7d654222ff9938cdafe41e20b7278480acf652d07e5cd56deac  scanner.zip" | sha256sum -c -
           unzip -q scanner.zip -d standalone
           test -s standalone/index.html
           test -s standalone/sw.js

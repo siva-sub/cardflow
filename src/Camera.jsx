@@ -76,10 +76,18 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         throw new Error('Camera requires HTTPS and a supported browser.')
+      // Ask for a stream shaped like the viewfinder so a portrait camera is not
+      // centre-cropped to a narrow band of the cards the user can see.
+      const view =
+        video.current?.clientWidth && video.current?.clientHeight
+          ? video.current.clientWidth / video.current.clientHeight
+          : 4 / 3
+      const aspectRatio = Math.max(1, Math.min(16 / 9, view))
       const media = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           facingMode: { ideal: side },
+          aspectRatio: { ideal: aspectRatio },
           width: { ideal: 2560 },
           height: { ideal: 1440 },
           frameRate: { ideal: 24, max: 30 },
@@ -298,8 +306,8 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
       </div>
       {active && !!outline?.length && (
         <svg class="outline" viewBox="0 0 100 100" preserveAspectRatio="none">
-          {outline.map((points) => (
-            <polygon key={points} points={points} vector-effect="non-scaling-stroke" />
+          {outline.map((points, i) => (
+            <polygon key={`${i}-${points}`} points={points} vector-effect="non-scaling-stroke" />
           ))}
         </svg>
       )}

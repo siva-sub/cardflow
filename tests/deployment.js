@@ -48,6 +48,7 @@ async function verify(page, url) {
     'segment.js',
     'card-scan.js',
     'cards.onnx',
+    'cards-512.onnx',
     'zh.onnx',
     'ja.onnx',
     'ko.onnx',

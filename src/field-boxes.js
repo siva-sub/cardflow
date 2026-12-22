@@ -1,4 +1,5 @@
 // Decoder for the static 384px, seven-class ONNX exports. YOLO26 already selects boxes.
+// tensorFor letterboxes any square input size; the field model stays at 384.
 function iou(a, b) {
   const [x, y, w, h] = a,
     [u, v, r, s] = b
@@ -45,9 +46,8 @@ export function boxesFor(output, scale, dx, dy) {
   return keep
 }
 
-export function tensorFor(image, ort) {
-  const size = 384,
-    n = size * size
+export function tensorFor(image, ort, size = 384) {
+  const n = size * size
   const scale = size / Math.max(image.width, image.height)
   const width = Math.round(image.width * scale),
     height = Math.round(image.height * scale)

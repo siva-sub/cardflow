@@ -1,5 +1,5 @@
 import { build, context } from 'esbuild'
-import { copyFile, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import QRCode from 'qrcode'
@@ -11,7 +11,13 @@ await cp('public', 'dist', { recursive: true })
 await copyFile('site/favicon.ico', 'dist/favicon.ico')
 await cp('models/paddle', 'dist', { recursive: true })
 await copyFile('models/fields/fields.onnx', 'dist/fields.onnx')
-await copyFile('models/segments/cards.onnx', 'dist/cards.onnx')
+// Card segmentation models: cards.onnx plus any live/candidate export kept in
+// models/segments (for example cards-live320.onnx). The service worker and
+// deployment check pick up every file copied here.
+const segmentModels = (await readdir('models/segments')).filter((file) => file.endsWith('.onnx')).sort()
+for (const file of segmentModels) await copyFile(`models/segments/${file}`, `dist/${file}`)
+for (const file of (await readdir('dist')).filter((f) => /^cards.*\.onnx$/.test(f)))
+  if (!segmentModels.includes(file)) await rm(`dist/${file}`)
 const ort = 'node_modules/onnxruntime-web/dist/'
 for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
   await copyFile(ort + file, `dist/${file}`)

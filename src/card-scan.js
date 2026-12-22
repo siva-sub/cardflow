@@ -23,6 +23,9 @@ import {
   dropRejectedRegions,
   proposalFromView,
   rejectedRegion,
+  resolveConfidence,
+  resolveDecodeConfidence,
+  resolveModel,
   stretchImage,
   summarizeProposals,
   tileViews,
@@ -33,34 +36,30 @@ ort.env.wasm.numThreads = 1
 ort.env.wasm.wasmPaths = new URL('./', self.location.href).href
 ort.env.logLevel = 'error'
 
-let session = null,
-  sessionFile = null,
-  loading = null
+// Sessions are cached by file name, so a still model and a lighter live model
+// can be used in the same camera session without reloading on every switch.
+// Retrained exports are selected by file and side; the decoder reads the mask
+// prototype count and spatial grid from the ONNX output, so one card class
+// with 32 prototypes works at 320, 384 or 512 square input.
+const sessions = new Map()
+const loading = new Map()
 
-// The model is loaded by file name so a retrained export can be dropped into
-// dist/ (or passed as options.model) without touching detection code. The
-// current pipeline expects one card class with 32 prototypes at 384px input;
-// tensorFor (field-boxes.js) and decodeCardMasks implement that layout.
 async function model(file = 'cards.onnx') {
-  if (session && sessionFile === file) return session
-  if (loading && sessionFile === file) {
-    session = await loading
-    return session
+  if (sessions.has(file)) return sessions.get(file)
+  if (!loading.has(file)) {
+    const task = ort.InferenceSession.create(new URL(file, self.location.href).href, {
+      executionProviders: ['wasm'],
+    })
+    loading.set(file, task)
+    task.catch(() => loading.delete(file))
   }
-  sessionFile = file
-  session = null
-  loading = ort.InferenceSession.create(new URL(file, self.location.href).href, {
-    executionProviders: ['wasm'],
-  })
-  try {
-    session = await loading
-  } catch (error) {
-    loading = null
-    sessionFile = null
-    throw error
-  }
+  const session = await loading.get(file)
+  sessions.set(file, session)
+  loading.delete(file)
   return session
 }
+
+
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
@@ -75,7 +74,9 @@ async function scan(source, options = {}) {
   const work = fitCanvas(source, working)
   const workW = work.width,
     workH = work.height
-  const modelFile = options.model || config.modelFile || 'cards.onnx'
+  const { file: modelFile, side: modelSide } = resolveModel(live, options, config, captureOnly)
+  const confidence = resolveConfidence(live, options, config)
+  const decodeConfidence = resolveDecodeConfidence(live, options, config)
   const sess = await model(modelFile)
   const proposals = [],
     rejects = [],
@@ -87,15 +88,15 @@ async function scan(source, options = {}) {
 
   async function runView(view, prep = 'plain') {
     viewsRun++
-    const drawn = drawView(source, view, config.modelSide)
+    const drawn = drawView(source, view, modelSide)
     if (prep === 'contrast') unsharpCanvas(drawn.canvas, config.contrast)
     else if (prep === 'clahe') claheCanvas(drawn.canvas, config.clahe)
-    const { input } = tensorFor(drawn.canvas, ort)
+    const { input } = tensorFor(drawn.canvas, ort, modelSide)
     const outputs = await sess.run({ [sess.inputNames[0]]: input })
     const decoded = decodeCardMasks(
       Object.values(outputs),
       { width: view.w, height: view.h, scale: drawn.scale, dx: drawn.dx, dy: drawn.dy },
-      { confidence: config.confidence, iou: config.iou, maxCards: config.decodeMaxCards },
+      { confidence: decodeConfidence, iou: config.iou, maxCards: config.decodeMaxCards },
     )
     rawCards += decoded.cards.length
     const raster = {
@@ -237,6 +238,10 @@ async function scan(source, options = {}) {
   }
 
   if (!live) clusters = dropRejectedRegions(clusters, rejects, config)
+  // Stage two: low-confidence proposals were only used to build and merge
+  // masks; a cluster must reach the accept threshold to become a card. Edge
+  // clusters carry the edge score (0.8), so a large edge card still passes.
+  clusters = clusters.filter((c) => c.score >= confidence)
   const maxCards = live ? config.liveMaxCards : config.maxCards
   const liveOut = live ? liveCards(clusters, { workW, workH, maxCards }) : null
   const { cards, labels } = liveOut ? { cards: liveOut, labels: null } : cardsFromClusters(clusters, { workW, workH, maxCards, masks: true, debug: !!options.debug })
@@ -250,7 +255,7 @@ async function scan(source, options = {}) {
     cards,
     ...(labels ? { labels } : {}),
     dense,
-    stats: { model: modelFile, views: viewsRun, rawCards, rejected, rejects: rejects.length, proposals: proposals.length, clusters: clusters.length, ms: Math.round(now() - started) },
+    stats: { model: modelFile, side: modelSide, confidence, decodeConfidence, views: viewsRun, rawCards, rejected, rejects: rejects.length, proposals: proposals.length, clusters: clusters.length, ms: Math.round(now() - started) },
   }
   if (options.debug) result.edgeQuads = edgeQuads
   if (options.debug) result.clustersDebug = clusters.map((c) => ({ score: Math.round(c.score * 1000) / 1000, area: c.area, bbox: [c.bbox.x, c.bbox.y, c.bbox.w, c.bbox.h], edgeCode: c.edgeOnly, members: c.members.map((m) => ({ score: Math.round(m.score * 1000) / 1000, view: m.viewId, prep: m.prep, area: m.area, detail: Math.round(m.detail), bbox: [m.mask.x, m.mask.y, m.mask.w, m.mask.h] })) }))
@@ -263,7 +268,13 @@ async function scan(source, options = {}) {
 self.onmessage = async ({ data }) => {
   if (data?.type === 'warm') {
     try {
-      await model(data.options?.model || 'cards.onnx')
+      const options = data.options || {}
+      const still = resolveModel(false, options)
+      await model(still.file)
+      if (options.live !== false) {
+        const liveModel = resolveModel(true, options)
+        if (liveModel.file !== still.file) await model(liveModel.file)
+      }
       self.postMessage({ ok: true, warm: true })
     } catch (error) {
       self.postMessage({ ok: false, error: String(error?.message || error) })

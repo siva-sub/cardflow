@@ -147,6 +147,62 @@ The packaged `models/segments/trainable.npz` and `cards.onnx` are the e12 weight
 
 The [literature review and engineering notes](docs/CARD-TRAINING-RESEARCH.md) collect the papers, vendor benchmarks and experiment ideas behind these choices. The private scripts live in `.cache/card-training/scripts/` (`capture`, `fields`, `train`, `eaten`, `stream`, `helper-video`). `node tests/multi-card.js` and `node tests/camera-replay.js` are self-contained browser regressions using fictional cards. `npm test` runs 75 unit tests covering the parser, country inference, side classifier, OCR fallback policy and existing field cases. The real-card dataset, labels, crops and evaluation JSON stay local and are not part of the repository or the deployed site.
 
+## 1.9.0 improvement sprint
+
+This sprint started from the 1.8.0 release and asked what current literature says would make the biggest difference. The review is in [docs/CARD-TRAINING-RESEARCH.md](docs/CARD-TRAINING-RESEARCH.md) (430 lines, 140 sources, section 10). The short version: higher effective resolution and better views now matter more than another same-lineage model soup; dense and occluded cards need resolution-first training, calibrated views and cleaner training labels; hard OCR errors need field-level evidence, not a wholesale new engine; and intermittent live detections need a wider gate and a stronger fallback model.
+
+### Segmentation: best model and deployment config
+
+No trained candidate beat e12 on the clean holdout, so the shipped weights are unchanged (`cards.onnx`, e12, `74081fb9...`). The gains come from resolution, confidence calibration and per-mode model use.
+
+| Configuration | 14-scene holdout (44 cards), strict mask scores | Tolerant count match | 144822 count match | 144634 |
+| --- | --- | --- | --- | --- |
+| 1.8.0: e12-384, accept 0.40, single threshold | mAP50 .575, mAP50-95 .369, P .675, R .614, exact .71 | not measured | 10 TP / 6 FP / 11 FN | 9 pred, 8 TP + 1 FP |
+| **1.9.0: e12-384, decode base .30, accept .35** | **mAP50 .600, mAP50-95 .372, P .667-.700, R .636, exact .714** | **36 TP / 6 FP / 8 FN** | **15 TP / 4 FP / 6 FN (app)** | **9, 8 TP + 1 FP** |
+| e12-at-512, accept .45 | mAP50 .540, mAP50-95 .344, P .628, R .614, exact .714 | 36 TP / 7 FP / 8 FN | 14 TP / 3 FP / 7 FN | 8, 0 FP |
+| ft-v3-512 (2,379 images incl. dense pack and hard negatives) | mAP50 .502, mAP50-95 .322, P .793, R .523 | 25 TP / 4 FP / 19 FN | 6 TP / 3 FP / 15 FN | 7, 1 FP |
+| ft-densefix-e12 (4 verified dense frames, 56% negatives) | mAP50 .550, mAP50-95 .333, P .703, R .591 | 33 TP / 4 FP / 11 FN | 12 TP / 1 FP / 9 FN | 8, 2 FP |
+| e12 + v3-512 soup | mAP50 .537, mAP50-95 .362, P .781, R .568 | 31 TP / 1 FP / 13 FN | 9 TP / 0 FP / 12 FN | 8, 0 FP |
+
+Decoding at 0.30 and accepting clusters at 0.35 recovers weak-view fragments that a fixed 0.40 cut misses, raising dense count recall without changing weights. It also raises strict mAP and recall on the holdout. The 1.9.0 real-photo counts are: `144634` 8 target cards plus one clothing FP, `144822` 15 true cards plus 4 FPs (clothing, keyboard edge, fragments) and 6 missed, `144534` the target plus a stack-strip FP, `144655` 1, `150803` 1, `144536` 1 (still misses `side-0043`).
+
+The trained-512, dense-fix and soup candidates were rejected: adding rough dense labels and a high negative ratio suppressed real recall even though composite validation rose. The verified 151307 dense frames (4 frames, 47 cards) are good labels but need a balanced future mix. YOLO11s, YOLO26, 640/960 input and a native 320 live model were not trained in this timebox; the literature review ranks them as the next resolution and capacity experiments.
+
+The e12-at-512 export (`fe58379b...`) is used as the live fallback when the 384 primary finds nothing, because 512 finds low-contrast close-ups that 384 misses in the 720p band. Capture scans stay on e12-384 so overlap masks remain reliable; if a tracked card has no capture mask, its crop falls back to the tracked live quad. Quiet browser ORT Web medians: 384 at 210 ms (p95 229, init 542 ms); 512 at 401 ms (p95 446, init 703 ms).
+
+### Fields: parser improvements and the OCR ensemble that was not shipped
+
+The parser pass raised exact full contact again, from 21/42 to **23/42 (54.8%)**, and exact without address from 26/42 to **28/42 (66.7%)**. It also raised notes completeness from 40 to **51/69 lines** and improved several fields:
+
+| Field | 1.8.0 F1 | 1.9.0 F1 | 1.9.0 TP |
+| --- | ---: | ---: | ---: |
+| Name | .833 | .833 | 35 |
+| Title | .927 | **.951** | 39 |
+| Company | .789 | **.811** | 30 |
+| Phone | .956 | **.964** | 54/57 |
+| Email | .941 | .941 | 40 |
+| Website | .833 | **.847** | 25 |
+| Address | .714 | **.743** | 26 |
+| Notes | .661 | **.723** | 51/69 |
+
+Parser changes: honorifics and stacked single-word headings in notes; second CJK role lines, CJK divisions and leftover organisation/department/credential/tagline lines rescued into notes; legal-form headings excluded from name candidates; two-letter logo fragments excluded from company; a brand word taken from the email domain or website prepended to a separate legal-form company line; `T 100-0005` repaired to `〒100-0005`; ABN and registration spaced digits routed to notes instead of Phone; `PO BOX` plus state/postcode address joins; `e.mail` site filter. Exact contacts now include sides 0001, 0005, 0006, 0007, 0008, 0010, 0014, 0016, 0017, 0018, 0019, 0020, 0022, 0024, 0025, 0027, 0028, 0029, 0031, 0032, 0033, 0036 and 0042.
+
+A field-level OCR ensemble was prototyped but **not shipped**. Evidence is strong: the negated pass on `side-0004` recovers the title, correct email, full address, company and name fragments that parse to `Aaron J Bugg`; `side-0002` needs v6s-all's `Canal`/`Offshore`; `side-0009` and `side-0037` gain title, phone, website, email and address from neg/up2/v6s-all. The prototype's trigger set was 7 cards, with an estimated exact-contact potential of 26/42. However, alternate passes took 10-150 s per triggered card under shared load (`side-0004` hit the 45 s worker timeout) because it ran multiple full OCR passes, and wholesale v6s-all regressed company, notes and Korean. That is not acceptable in the current reader; the prototype and merge rules are preserved under `.cache/card-training/fields/prototype/` with a recommendation to narrow triggers to five cards, run alternates in parallel with a 12 s budget, and validate before enabling.
+
+The remaining parser-only gaps are the OCR-limited `side-0004`, `0002`, `0009`, `0037`, `0034`, `0013`, `0011`/`0012`, `0005` and `0026`. Japanese `0004`/`0009` address OCR still needs the alt pass. All are listed in `fields/report.md`.
+
+### Live capture and gate changes
+
+The live gate was widened to a 56 px or 12% corner tolerance, 0.62 signature drift and a candidate that survives gaps up to 400 ms; a 1100 ms window is used. Empty live ticks run CLAHE every second tick, and when the 384 primary returns nothing the monitor retries with the 512 model. Capture scans stay on 384; a tracked card without a capture mask is cut from its live quad, which is how the 153505 close-up is saved. A band probe with 512 found 1-2 cards on 153156 frames (f_0000, f_0060, f_0130, f_0200), 1 on 153505 f_0015 and 3 on 151307-e2 f_0050; the 384 primary found many of the same frames but missed the low-contrast close-ups.
+
+Real-video replay on the final build, with all training and evaluation jobs stopped and load about 4-12: `153156` saved 6 rows (at 7.1, 15.2, 17.8, 20.8, 21.7 and 22.6 s; the clip has five distinct sides, so one row is an extra), `153505` saved 1 at 3.0 s, `151307-e2` saved 6 rows, and `151012-pile` saved 59 rows across the 10 s window with 47 still in the OCR queue. On 1.8.0 the same four windows saved 0, 0, 0 and 13 rows. The 151012 count includes duplicates and fragments from several views of a moving pile; the app still marks matching contacts, and a per-batch cap or stronger duplicate merge is the next tuning step. The 153156 and 153505 gains come from the wider gate plus the 512 fallback/capture path; the 151307-e2 gain comes from the wider tolerance and the capture-all scan.
+
+The synthetic camera-replay test passes on the final build: p50 179 ms, p95 282 ms, 4.79 analyses per second, first capture at 1.07 s, three rows, and no recapture over 9.5 s; overlap crops kept blue contamination 0.001 and red 0.000. The remaining live limit is close-up cards on pale desks: the 512 fallback is slower, the card must remain in view across at least two detections, and frames can be skipped while OCR runs. A conservative high-confidence single-detection path and a native 320 model are the next steps.
+
+### App and tests
+
+The app now supports 320, 384 and 512 segmentation inputs, separate still/live/capture/fallback models, and two-stage confidence. Both `cards.onnx` (e12 384) and `cards-512.onnx` (e12-at-512) are cached offline. Unit tests cover model-size resolution, confidence helpers and the new parser cases. The final build passes 86 unit tests and the full browser battery: regions, orientation, outputs, languages, browser, sides, visual, overlap, multi-card, camera-replay, photo-export, photos, deployment and real-fields.
+
 ## Historical line classification on the supplied split
 
 A subsequent audit found three byte-identical images present in both the original training and validation sets. The historical numbers below use the supplied split, not an independent holdout. See the [grouped comparison](FIELD-DETECTION.md) for the current experiment.

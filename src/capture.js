@@ -2,7 +2,7 @@ import { warpPerspective } from '@quannqit/doc-scanner'
 import { quadAspect, quadSize } from '../node_modules/@quannqit/doc-scanner/dist/geometry.js'
 import { locate, densePage, gridQuads, preferCode } from './regions.js'
 import { cropDetectedCard } from './card-crop-multi.js'
-import { fitCanvas } from './card-detect.js'
+import { SCAN, fitCanvas } from './card-detect.js'
 
 function canvas(w, h) {
   const c = document.createElement('canvas')
@@ -296,11 +296,14 @@ function difference(a, b) {
 }
 
 export class CaptureGate {
-  constructor(tolerance = 40) {
+  constructor(tolerance = 56) {
     this.tolerance = tolerance
   }
   step(sample, now) {
     if (!sample) {
+      // A hand-held card can drop out of one detection while the next scan is
+      // slow. Keep a pending candidate across a short gap instead of restarting.
+      if (this.candidate && now - this.candidate.seen <= 400) return 'steady'
       this.candidate = null
       if (now - this.seen > 520) this.last = null
       return 'search'
@@ -312,14 +315,21 @@ export class CaptureGate {
       return 'next'
     }
     const start = this.candidate
-    if (
+    // The fingerprint is rectified to the card, so the same hand-held card keeps
+    // its signature while the hand drifts. Corners may move within the
+    // tolerance; a different card changes the signature and restarts the gate.
+    const moved =
       !start ||
-      difference(start.signature, signature) > 0.5 ||
+      now - start.now > 1100 ||
+      difference(start.signature, signature) > 0.62 ||
       corners.some((p, i) => Math.hypot(p.x - start.corners[i].x, p.y - start.corners[i].y) > this.tolerance)
-    ) {
-      this.candidate = { signature, corners, now, frames: 1 }
+    if (moved) {
+      this.candidate = { signature, corners, now, seen: now, frames: 1 }
       return 'steady'
     }
+    start.seen = now
+    start.corners = corners
+    start.signature = signature
     // Two frames and 180 ms survive normal hand motion while still debouncing
     // a single noisy frame.
     if (++start.frames < 2 || now - start.now < 180) return 'steady'
@@ -442,9 +452,30 @@ export function monitor(video, capture, update, layout, single = false) {
         )
       } catch {
         result = null
-      } finally {
-        capturing = false
       }
+      // Pale or close-up cards can be missed by the 384 capture scan; retry
+      // the same frame with the stronger fallback model before giving up.
+      if ((!result || !result.cards?.length) && SCAN.captureFallbackModelFile) {
+        try {
+          const alt = await scanImage(
+            big,
+            {
+              mode: 'capture',
+              working: 1024,
+              maxCards: 16,
+              views: dense ? 'full+2x2' : 'full',
+              contrastFallback: true,
+              model: SCAN.captureFallbackModelFile,
+              modelSide: SCAN.captureFallbackModelSide || 512,
+            },
+            { idle: 0, timeout: 30000 },
+          )
+          if (alt?.cards?.length) result = alt
+        } catch {
+          /* keep the empty or partial result */
+        }
+      }
+      capturing = false
     }
     if (stopped) return
     const mask = result?.labels ? { width: result.width, height: result.height, labels: result.labels } : null
@@ -553,6 +584,11 @@ export function monitor(video, capture, update, layout, single = false) {
     }
   }
 
+  const liveFallback =
+    SCAN.liveFallbackModelFile && SCAN.liveFallbackModelFile !== (SCAN.liveModelFile || SCAN.modelFile)
+      ? { file: SCAN.liveFallbackModelFile, side: SCAN.liveFallbackModelSide || SCAN.modelSide || 384 }
+      : null
+
   function process(items, image) {
     if (stopped) return
     const now = performance.now()
@@ -595,7 +631,7 @@ export function monitor(video, capture, update, layout, single = false) {
         }
       }
       if (prev) free.delete(prev)
-      let gate = prev ? prev.gate : new CaptureGate(Math.max(40, 0.06 * long))
+      let gate = prev ? prev.gate : new CaptureGate(Math.max(56, 0.12 * long))
       if (!prev && history) {
         // A new track for an already captured card: keep it suppressed.
         gate.last = signature
@@ -642,13 +678,36 @@ export function monitor(video, capture, update, layout, single = false) {
             mode: 'live',
             working: 1024,
             maxCards: 16,
-            fallbacks: true,
-            // Edge fallback is slower; only run it on every third empty frame.
+            // An empty live tick stays one plain view half the time so the
+            // viewfinder keeps a faster cadence on handheld cards; CLAHE still
+            // runs on alternate empty ticks and edges every third empty tick.
+            fallbacks: emptyTicks % 2 === 0,
             edgeFallback: emptyTicks % 3 === 2,
           },
           { idle: 0, timeout: 30000 },
         )
         items = result.cards.map(({ quad, id }) => ({ corners: quad, cardId: id }))
+        // A light live model can miss pale or close-up cards; before declaring
+        // the tick empty, retry the frame with the stronger fallback model.
+        if (!items.length && liveFallback) {
+          try {
+            const alt = await scanImage(
+              detect,
+              {
+                mode: 'live',
+                working: 1024,
+                maxCards: 16,
+                fallbacks: false,
+                model: liveFallback.file,
+                modelSide: liveFallback.side,
+              },
+              { idle: 0, timeout: 30000 },
+            )
+            if (alt?.cards?.length) items = alt.cards.map(({ quad, id }) => ({ corners: quad, cardId: id }))
+          } catch {
+            /* keep the empty tick */
+          }
+        }
         emptyTicks = items.length ? 0 : emptyTicks + 1
       } catch {
         if (stopped) return

@@ -296,7 +296,7 @@ const orgHint =
 // identifier must contain a digit run, so ordinary words after "business" or
 // "company" are not treated as IDs.
 const referenceHint =
-  /\b(?:uen|acra|abn|acn|crn|ssn|ein|vat|tin|trn|cvr|kvk|siren|siret|gstin|ntn|cin)\b[^\n]{0,16}\d{5,}|\b(?:co\.?|company|business|comp(?:any)?)\b(?:\s*(?:reg(?:istration)?|no|number|id|uen)){0,3}[.:#\s-]{0,6}\d{5,}[A-Z]?|\breg(?:istration)?\b(?:\s*(?:no|number|id))?[.:#\s-]{0,6}\d{5,}[A-Z]?|\b(?:dealer\s+|armourer\s+)?lic(?:en[cs]e)?\b[^\n]{0,12}\d{4,}[A-Z]?/i
+  /\b(?:uen|acra|abn|acn|crn|ssn|ein|vat|tin|trn|cvr|kvk|siren|siret|gstin|ntn|cin)\b[^\n]{0,16}\d(?:[\s.-]?\d){4,}|\b(?:co\.?|company|business|comp(?:any)?)\b(?:\s*(?:reg(?:istration)?|no|number|id|uen)){0,3}[.:#\s-]{0,6}\d{5,}[A-Z]?|\breg(?:istration)?\b(?:\s*(?:no|number|id))?[.:#\s-]{0,6}\d{5,}[A-Z]?|\b(?:dealer\s+|armourer\s+)?lic(?:en[cs]e)?\b[^\n]{0,12}\d{4,}[A-Z]?/i
 // Legal-form suffixes are stronger company evidence than a logo word.
 const legalForm =
   /\b(?:pte\.?\s*ltd|pty\.?\s*ltd|sdn\.?\s*bhd|ltd|limited|llc|inc\.?|incorporated|corp\.?|corporation|gmbh|plc|llp|co\.?,?\s*ltd|company|co\.(?=\s|,|$)|s\.a\.|b\.v\.|k\.k\.|bhd)\b/i
@@ -322,6 +322,8 @@ export function addressHint(value) {
   const s = clean(value)
   if (!s) return false
   if (address.test(s)) return true
+  if (/^(?:P\.?O\.?\s*Box|Post Office Box)\b/i.test(s)) return true
+  if (/^[A-Z]{2,3}\s+\d{3,5}$/.test(s)) return true
   if (/^\d+[, ]/.test(s)) return true
   if (/^[\p{L} .-]+, [A-Z]{2}(?: \d{5})?$/u.test(s)) return true
   const hasDigit = /\d/.test(s)
@@ -444,6 +446,7 @@ export function extract(lines, qr = [], region, fieldScores) {
     // Restore it only when a 3-4 postcode follows, so ordinary text is untouched.
     const value = clean(rows[i])
       .replace(/^[テ亍](?=\d{3}[-‑]\d{4})/, '〒')
+      .replace(/^T(?=\s*\d{3}[-‑]\d{4})/, '〒')
       .replace(/\s*@\s*/g, '@')
       .replace(/^[•|:–—]+\s*/, '')
       .replace(/(\d{3})[,.](\d{3}),(\d{4})\b/g, '$1.$2.$3')
@@ -470,7 +473,9 @@ export function extract(lines, qr = [], region, fieldScores) {
     // A degree string such as "M.D.Ph.D." can match a short domain. A site match
     // followed by ".<letter>." is part of a credential, not a web address.
     const siteMatches = [...rest.matchAll(siteRe)].filter(
-      (m) => !/^\.\p{L}\./u.test(rest.slice(m.index + m[0].length)),
+      (m) =>
+        !/^\.\p{L}\./u.test(rest.slice(m.index + m[0].length)) &&
+        !/^e\.mail$/i.test(m[0].replace(/[.,]+$/, '')),
     )
     const sites = siteMatches.map((m) => m[0].replace(/[.)]+$/, ''))
     const isReference = reference.test(value) || referenceHint.test(value)
@@ -519,6 +524,10 @@ export function extract(lines, qr = [], region, fieldScores) {
       if (addrCJK.test(value)) {
         const addressValue = value.replace(/^(?:address|addr\.?|a[.:])\s*/i, '').trim() || value
         f.address = [f.address?.replace(/,+$/, ''), addressValue].filter(Boolean).join(', ')
+      } else if (orgCJK.test(value) && /事业部|事業部|业务部|業務部|部门|部門|division/i.test(value)) {
+        // A division or business unit is printed information, not the legal
+        // company heading; a Latin company/logo candidate can still win.
+        extras.push({ value, index: i, h })
       } else if (orgCJK.test(value)) f.company ||= value
       else if (jobCJK.test(value)) {
         // A composite CJK heading such as "Name Title/degree/licence/role"
@@ -534,6 +543,9 @@ export function extract(lines, qr = [], region, fieldScores) {
           }
           f.title ||= titleSeg
           for (const seg of segs) if (seg !== segs[0]) extras.push({ value: seg, index: i, h })
+        } else if (f.title && clean(f.title) !== clean(value)) {
+          // A second CJK role/function line is a department or scope note.
+          extras.push({ value, index: i, h })
         } else f.title ||= value
       }
       else {
@@ -690,13 +702,19 @@ export function extract(lines, qr = [], region, fieldScores) {
   const [mail, domain] = (split(f.email)[0] || '').split('@')
   const host = domain || split(f.website)[0]?.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '')
   const brand = key(host?.split('.')[0])
+  // A card may print a website whose brand differs from the email domain
+  // (e.g. email @bigpond.com but www.interdiction.com.au). Consider both.
+  const siteHost = split(f.website)[0]?.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '')
+  const siteBrand = key(siteHost?.split('.')[0])
   const max = Math.max(1, ...candidates.map((c) => c.h))
   const geometry = (c) => lines[c.index] || { x: 0, y: 0, w: 0, h: c.h || 1 }
 
   for (const c of candidates) {
     const words = c.value.split(' '),
       id = key(c.value)
-    c.brandMatch = brand.length > 2 && id.includes(brand)
+    c.brandMatch =
+      (brand.length > 2 && id.includes(brand)) || (siteBrand.length > 2 && id.includes(siteBrand))
+    c.legal = legalForm.test(c.value)
     c.company = organization.test(c.value) || orgHint.test(c.value) || c.brandMatch
     c.nameLike =
       words.length >= 2 &&
@@ -725,12 +743,15 @@ export function extract(lines, qr = [], region, fieldScores) {
       (c.tagline ? 3 : 0)
   }
   candidates.sort((a, b) => b.score - a.score)
-  let best = candidates[0]
+  // A legal company heading ("... PTY LTD", "... Pte. Ltd.") is a company, not
+  // a person name, even when it is the largest heading on the card.
+  const nameCandidates = candidates.filter((c) => !c.legal)
+  let best = nameCandidates[0]
   // Bilingual cards often print a Latin and a CJK form of the same name. The
   // larger heading is primary; when they are close, the Latin form wins (it is
   // also the one matching the email address). A much larger CJK heading wins.
-  const latinName = candidates.filter((c) => c.nameLike).sort((a, b) => b.h - a.h)[0]
-  const scriptNameCand = candidates
+  const latinName = nameCandidates.filter((c) => c.nameLike).sort((a, b) => b.h - a.h)[0]
+  const scriptNameCand = nameCandidates
     .filter((c) => c.scriptName > 0)
     .sort((a, b) => b.score - a.score)[0]
   if (latinName && scriptNameCand && !latinName.scriptName) {
@@ -791,12 +812,17 @@ export function extract(lines, qr = [], region, fieldScores) {
   const companyPool = other.filter(
     (c) =>
       !c.tagline &&
+      !(c.value.split(' ').length === 1 &&
+        c.value.replace(/[^A-Za-z0-9]/g, '').length < 3 &&
+        !/[&0-9]/.test(c.value)) &&
       !(c.nameLike && c.value !== f.name && !(c.org > 0.5)) &&
       !(c.scriptName > 0 && c.value !== f.name && !/[A-Za-z]{2,}/.test(c.value)) &&
       (c.other < 0.6 ||
         c.company ||
         legalForm.test(c.value) ||
-        (c.value.split(' ').length === 1 && c.h >= 0.6 * max)),
+        (c.value.split(' ').length === 1 &&
+          c.h >= 0.6 * max &&
+          (c.value.replace(/[^A-Za-z]/g, '').length >= 3 || /&/.test(c.value)))),
   )
   if (!f.company) {
     const legal = companyPool.filter((c) => legalForm.test(c.value))
@@ -805,6 +831,29 @@ export function extract(lines, qr = [], region, fieldScores) {
     const pool = legal.length ? legal : orgs.length ? orgs : hinted.length ? hinted : companyPool
     companyPick = pool.sort((a, b) => b.h - a.h || b.org - a.org)[0] || null
     if (companyPick) f.company = companyPick.value
+  }
+  // A separate brand word printed away from the legal heading can be the first
+  // word of the company name (e.g. "INTERDICTION" + "LOGISTICS PTY LTD").
+  if (companyPick && legalForm.test(companyPick.value)) {
+    const companyKey = key(companyPick.value)
+    const brandCand = candidates.find(
+      (c) =>
+        c.brandMatch &&
+        !c.legal &&
+        c !== companyPick &&
+        c.value !== f.name &&
+        !usedNames.has(c) &&
+        c.value.split(' ').length === 1 &&
+        key(c.value).length >= 3 &&
+        !companyKey.includes(key(c.value)) &&
+        !key(c.value).includes(companyKey),
+    )
+    if (brandCand) {
+      f.company =
+        brandCand.index < companyPick.index
+          ? brandCand.value + ' ' + f.company
+          : f.company + ' ' + brandCand.value
+    }
   }
   const joinCompany = (base, pick) => {
     if (!base || !pick) return base
@@ -916,8 +965,13 @@ export function extract(lines, qr = [], region, fieldScores) {
         if (tokens.length >= 2 && tokens.filter((t) => fieldTokens.has(t) || [...fieldTokens].some((f) => f.startsWith(t) || t.startsWith(f))).length / tokens.length >= 0.85)
           return
       }
-      // Letterspaced logo text such as "I N N O V A T I O N".
-      if (value.split(/\s+/).every((w) => w.length <= 2)) return
+      // Letterspaced logo text such as "I N N O V A T I O N"; CJK names and
+      // terms are short by nature and are not letterspaced logos.
+      if (
+        !/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value) &&
+        value.split(/\s+/).every((w) => w.length <= 2)
+      )
+        return
       if (hostKey && hostKey.includes(k) && k.length > 2) return
       if (isCandidate) {
         const c = item
@@ -925,21 +979,97 @@ export function extract(lines, qr = [], region, fieldScores) {
         if (c.company && !affiliation.test(value) && !orgHint.test(value)) return
       }
       // Single Latin words are almost always logo/brand marks, not notes.
-      if (!/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value) && value.split(/\s+/).length === 1)
+      // Honorifics and credentials (Dr., Mr., Prof.) are the exception.
+      if (
+        !/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value) &&
+        value.split(/\s+/).length === 1 &&
+        !/^(?:dr|mr|mrs|ms|prof|eng|ir|ing)\.?$/i.test(value)
+      )
         return
       seen.add(k)
       noteLines.push({ index: item.index ?? 0, value })
+    }
+    // A stack of single-word heading lines ("OSAKA" / "INNOVATION" / "HUB")
+    // belongs together as one printed heading, not as lone logo words.
+    const singleLatin = (v) =>
+      !/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(v) &&
+      v.split(/\s+/).length === 1
+    const stackedRaw = new Set()
+    for (let i = 0; i < lines.length; i++) {
+      if (stackedRaw.has(i)) continue
+      const va = clean(rows[i])
+      if (!va || va.length < 2 || !singleLatin(va)) continue
+      const ga = lines[i]
+      const group = [{ i, v: va, g: ga }]
+      for (let j = i + 1; j < lines.length; j++) {
+        const vb = clean(rows[j])
+        if (!vb || vb.length < 2 || !singleLatin(vb)) continue
+        const gb = lines[j]
+        const prev = group[group.length - 1].g
+        const h = Math.max(prev.h || 1, gb.h || 1)
+        const xdiff = Math.abs(prev.x - gb.x)
+        const centre = Math.abs(prev.x + (prev.w || 0) / 2 - (gb.x + (gb.w || 0) / 2))
+        const overlap = Math.min(prev.x + (prev.w || 0), gb.x + (gb.w || 0)) - Math.max(prev.x, gb.x)
+        const aligned = xdiff <= 1.4 * h || centre <= 1.4 * h || overlap >= 0.3 * Math.min(prev.w || 0, gb.w || 0)
+        const gap = gb.y - (prev.y + (prev.h || 0))
+        if (aligned && gap >= -0.8 * h && gap <= 1.8 * h) group.push({ i: j, v: vb, g: gb })
+        else break
+      }
+      if (group.length >= 2) {
+        group.sort((p, q) => (p.g.y || 0) - (q.g.y || 0))
+        for (const g of group) stackedRaw.add(g.i)
+        consider({ value: group.map((g) => g.v).join(' '), index: i, h: ga.h }, false)
+      }
     }
     for (const c of candidates) {
       if (c === companyPick || c.value === f.name || c.value === f.company || c.value === f.title) continue
       consider(c, true)
     }
     for (const e of extras) consider(e, false)
+    // Rescue meaningful printed lines that no field consumed (organisation,
+    // department, credential, role, CJK name or tagline lines). This is the
+    // "all information" safety net; contact and reference lines are excluded.
+    const usedFieldKeys = new Set(
+      ['name', 'title', 'company', 'address', 'email', 'website', 'phone']
+        .flatMap((k) => split(f[k] || ''))
+        .map((v) => key(v)),
+    )
+    const usedNoteKeys = new Set(noteLines.map((n) => key(n.value)))
+    // A line already covered by a field value, or identical to a note, is not
+    // reprinted; sharing a phrase with another note (e.g. "The University of
+    // Osaka" inside "Co-Creation Bureau, The University of Osaka") is fine.
+    const used = (k) =>
+      usedNoteKeys.has(k) ||
+      [...usedFieldKeys].some((u) => u && (u === k || u.includes(k) || (k.length > 4 && k.includes(u))))
+    for (const [i, rawLine] of lines.entries()) {
+      if (stackedRaw.has(i)) continue
+      const value = clean(rows[i])
+      if (!value || value.length < 2 || value.length > 140) continue
+      if (/\w+@\w+\.\w+|https?:\/\/|www\./i.test(value)) continue
+      if (/^(?:zoom|meeting|registration|gst|tax)\s*(?:id|no)/i.test(value)) continue
+      if (reference.test(value) || referenceHint.test(value)) continue
+      if (/^(?:tel|phone|mobile|fax|email|mail|address|web|website|url|contact|office|main office|head office|member of|www)[:.]?$/i.test(value)) continue
+      if (/^(?:t|e|m|f|a|w)[.:]?\s*(?:直线|电邮)?$/i.test(value)) continue
+      if (/^[\d\s()+.-]{7,}$/.test(value)) continue
+      const k = key(value)
+      if (!k || k.length < 2 || used(k)) continue
+      const meaningful =
+        /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value) ||
+        organization.test(value) ||
+        orgHint.test(value) ||
+        affiliation.test(value) ||
+        credentialLine.test(value) ||
+        jobCJK.test(value) ||
+        orgCJK.test(value) ||
+        /^(?:dr|mr|mrs|ms|prof|eng|ir|ing)\.?$/i.test(value) ||
+        taglineLike(value)
+      if (meaningful) consider({ value, index: i, h: 1 }, false)
+    }
     noteLines.sort((a, b) => a.index - b.index)
     let total = 0
     const kept = []
     for (const line of noteLines) {
-      if (kept.length >= 6 || total + line.value.length > 300) break
+      if (kept.length >= 8 || total + line.value.length > 360) break
       kept.push(line.value)
       total += line.value.length
     }

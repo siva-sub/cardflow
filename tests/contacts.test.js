@@ -125,3 +125,27 @@ test('two QR-only scans consolidate, different profiles stay separate', () => {
   )
   assert.equal(groups(cards).length, 2)
 })
+
+test('auto gate keeps a candidate across one short detection gap', () => {
+  const gate = new CaptureGate()
+  const corners = gridQuads({ width: 500, height: 300 }, { rows: 1, cols: 1 })[0]
+  const first = { corners, signature: [0.1, 0.9] }
+  assert.deepEqual(
+    [gate.step(first, 0), gate.step(null, 220), gate.step(first, 420)],
+    ['steady', 'steady', 'capture'],
+  )
+})
+
+test('auto gate allows a hand-held card to drift within its tolerance but not a different card', () => {
+  const shift = (dx) => gridQuads({ width: 500, height: 300 }, { rows: 1, cols: 1 })[0].map((p) => ({ x: p.x + dx, y: p.y }))
+  const gate = new CaptureGate(86)
+  assert.equal(gate.step({ corners: shift(0), signature: [0.2, 0.8] }, 0), 'steady')
+  assert.equal(gate.step({ corners: shift(70), signature: [0.25, 0.78] }, 260), 'capture')
+  const other = new CaptureGate(86)
+  assert.equal(other.step({ corners: shift(0), signature: [0.2, 0.8] }, 0), 'steady')
+  // A different card has a very different signature and restarts the gate.
+  assert.equal(other.step({ corners: shift(20), signature: [0.9, 0.1] }, 260), 'steady')
+  // A large jump beyond tolerance also restarts it.
+  assert.equal(other.step({ corners: shift(140), signature: [0.91, 0.1] }, 520), 'steady')
+  assert.equal(other.step({ corners: shift(160), signature: [0.9, 0.11] }, 780), 'capture')
+})

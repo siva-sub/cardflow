@@ -2,12 +2,36 @@
 // card-scan.js so a new export can be swapped in without touching the flow.
 
 export const SCAN = {
-  // Single-class YOLO11-seg export: 384 square input, 32 mask prototypes.
-  // Swap the weights by replacing models/segments/cards.onnx (dist/cards.onnx)
-  // or passing options.model to the worker.
+  // Single-class YOLO11-seg exports. The default still/upload model is
+  // cards.onnx at 384 square with 32 mask prototypes; a 320, 384 or 512 export
+  // is selected by modelSide. Swap weights by replacing models/segments/*.onnx
+  // (copied to dist/), or pass options.model/options.modelSide to the worker.
   modelFile: 'cards.onnx',
   modelSide: 384,
-  confidence: 0.4,
+  // Optional model for the light live viewfinder pass (for example 320/384
+  // while stills use 512). Null uses modelFile/modelSide. Upload/review and
+  // capture scans use modelFile/modelSide unless captureModelFile is set.
+  liveModelFile: null,
+  liveModelSide: null,
+  // Capture-time full scan uses the still model (its masks gave the cleanest
+  // overlapped crops in the camera regression). When that scan finds nothing
+  // (pale or close-up cards), the monitor retries the frame with this fallback.
+  captureModelFile: null,
+  captureModelSide: null,
+  captureFallbackModelFile: 'cards-512.onnx',
+  captureFallbackModelSide: 512,
+  // Live fallback: when the primary live model finds nothing, the monitor can
+  // retry the frame with a stronger model before the tick is declared empty.
+  liveFallbackModelFile: 'cards-512.onnx',
+  liveFallbackModelSide: 512,
+  // Two-stage confidence: proposals are decoded at decodeConfidence so weak
+  // views can add geometry/masks and merge across views; a cluster then has to
+  // reach confidence (0.35 by default) to be accepted. Live keeps the older
+  // 0.40 accept bar and may use its own decode base.
+  liveConfidence: 0.4,
+  liveDecodeConfidence: null,
+  confidence: 0.35,
+  decodeConfidence: 0.3,
   iou: 0.55,
   decodeMaxCards: 32,
   maxCards: 32,
@@ -67,7 +91,46 @@ export function canvasPixels(canvas) {
   return canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height)
 }
 
-// Draw one source rectangle as a letterboxed 384px view.
+// Draw one source rectangle as a letterboxed square view at the model size.
+// Pick the model file and input size for one scan. Live ticks may use a
+// lighter second model (config.liveModelFile/liveModelSide); uploads, review
+// and the capture-time full scan use modelFile/modelSide. Explicit options win
+// so probes and tests can pin any candidate.
+export function resolveModel(live, options = {}, config = SCAN, capture = false) {
+  const still = { file: config.modelFile || 'cards.onnx', side: config.modelSide || 384 }
+  const captureChoice =
+    capture && config.captureModelFile
+      ? { file: config.captureModelFile, side: config.captureModelSide || still.side }
+      : still
+  const liveChoice =
+    live && config.liveModelFile
+      ? { file: config.liveModelFile, side: config.liveModelSide || still.side }
+      : still
+  // options.model pins one model for this scan regardless of mode. A bare
+  // options.modelSide is the still input size passed through the config merge;
+  // it must not override liveModelSide on a live tick that has its own model.
+  const chosen = live ? liveChoice : captureChoice
+  if (options.model) return { file: options.model, side: options.modelSide || chosen.side }
+  if (options.modelSide && !(live && config.liveModelFile)) return { file: chosen.file, side: options.modelSide }
+  return chosen
+}
+
+// Confidence for one scan: live ticks may use their own threshold, while
+// uploads, review and capture scans use the still confidence.
+export function resolveConfidence(live, options = {}, config = SCAN) {
+  if (options.confidence != null) return options.confidence
+  return live && config.liveConfidence != null ? config.liveConfidence : config.confidence
+}
+
+// Base decode threshold for multi-view proposals. It is capped by the accept
+// threshold so a high final bar never decodes looser than it accepts.
+export function resolveDecodeConfidence(live, options = {}, config = SCAN) {
+  const accept = resolveConfidence(live, options, config)
+  const base =
+    live && config.liveDecodeConfidence != null ? config.liveDecodeConfidence : config.decodeConfidence
+  return base == null ? accept : Math.min(accept, base)
+}
+
 export function drawView(source, view, size = SCAN.modelSide) {
   const scale = size / Math.max(view.w, view.h)
   const mw = Math.max(1, Math.round(view.w * scale)),

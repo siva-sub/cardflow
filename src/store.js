@@ -1,7 +1,7 @@
 import { refreshIdentity } from './contacts.js'
 import { sideKey, frontOf, readSide, withSides } from './sides.js'
 import { photo, fromFile } from './capture.js'
-import { cropSignature, findCropMatch } from './crop-match.js'
+import { cropSignature, matchSignatures, classifyMatch } from './crop-match.js'
 
 // Keep thumbnails in the index; larger JPEGs are fetched only on demand.
 const key = `cardflow:${new URL('.', location.href).pathname}`
@@ -304,10 +304,7 @@ async function markDuplicate(cardId, sid, time) {
   if (!candidates.length) return
   let result
   try {
-    result = findCropMatch(
-      candidates.map((c) => c.sig),
-      entry.sig,
-    )
+    result = await bestCropMatch(candidates, entry.sig)
   } catch {
     return
   }
@@ -331,6 +328,39 @@ async function markDuplicate(cardId, sid, time) {
     }
   })
   if (next) publish({ cards: data.cards.map((c) => (c.id === cardId ? next : c)) })
+}
+
+// Mirror findCropMatch's ordering and margin, but yield between candidates so
+// a background duplicate check never blocks a live frame or a capture scan
+// for a whole comparison (up to ~0.25s once the root cache is warm).
+const yieldSlice = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+async function bestCropMatch(candidates, candidate) {
+  const hits = []
+  let sliceStart = performance.now()
+  for (let i = 0; i < candidates.length; i++) {
+    if (performance.now() - sliceStart > 8) {
+      await yieldSlice()
+      sliceStart = performance.now()
+    }
+    const match = matchSignatures(candidate, candidates[i].sig)
+    if (match.match) hits.push({ index: i, match, score: match.ncc })
+  }
+  if (!hits.length) return null
+  hits.sort(
+    (a, b) =>
+      b.score - a.score || b.match.inliers - a.match.inliers || b.match.inlierRatio - a.match.inlierRatio,
+  )
+  const best = hits[0]
+  const second = hits[1] || null
+  const margin = second ? best.score - second.score : Infinity
+  return {
+    index: best.index,
+    score: best.score,
+    margin,
+    match: best.match,
+    tier: classifyMatch({ ...best.match, margin }),
+  }
 }
 
 export async function capture(canvas, sid = active().id) {

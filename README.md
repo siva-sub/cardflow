@@ -47,7 +47,8 @@ The screenshots use fictional contacts and a simulated camera feed.
 - **Straighten tilted cards.** The scanner corrects rotation and perspective. If it misses an edge, use **Crop & rotate** to drag the four corners yourself.
 - **Read print and QR codes together.** Automatic recognition checks Latin text, Simplified Chinese, Japanese and Korean line by line. A single card can use more than one script. QR links never open automatically.
 - **Keep events separate.** Name a session after a conference or meeting. Resume it later, or search all sessions from **Contacts**.
-- **Group duplicates without losing the originals.** Cardflow matches personal email addresses or a name and phone number. A shared office number alone won’t merge two people. Set the default country in **Settings** to normalize local numbers.
+- **Screen out non-card regions.** A conservative card-likeness screen runs after detection and rejects dark clothing, desk patches, edge-on stacks and fragments of a card that was already found. It is trained on training-only scenes and hard negatives and never removes edge-fallback cards; the learned verifier is kept off by default. [See the false-positive results](EVALUATION.md#191-false-positive-screen-matching-at-scale-and-pile-capture).
+- **Group duplicates without losing the originals.** Cardflow matches personal email, matching QR records, or a compatible name plus phone. Shared role mailboxes and office lines never merge different people on their own, and conflicting personal emails or employers block a match. Name variants, initials and CJK/English aliases are recognized. **Matching scans** shows why cards matched; use **Not the same** to split a wrong match and **Allow matching again** in Review to undo it. Set the default country in **Settings** to normalize local numbers.
 
 ## Take your contacts with you
 
@@ -104,7 +105,7 @@ Open the installed app online once and wait for **Offline ready**. After that yo
 
 Cardflow downloads its recognition models from the same site as the app. It doesn’t upload your scans, send them to an OCR service, or sync your address book. **Export important contacts before clearing browser data or uninstalling.** The JSON archive is for your records; there is no in-app restore yet.
 
-Check small print and email addresses before importing. Glare, curved cards and touching edges can confuse the scanner. A very dense pile can still lose cards or add a stray crop; check the saved cards or use **Layout → Overlap** for a pile. Traditional Chinese coverage is limited. Japanese is read for horizontal print; vertical text, handwriting and other scripts aren’t reliable. The camera scans what is inside the viewfinder, so keep card edges in view; a very low-contrast card on a pale desk can still be missed by live capture and is better added as a photo. [Read the test results and limitations](EVALUATION.md).
+Check small print and email addresses before importing. Glare, curved cards and touching edges can confuse the scanner. A very dense pile can still lose cards or add a stray crop, and a moving pile can save the same card more than once; check the saved cards, use **Matching scans** to group duplicate contacts, or use **Layout → Overlap** for a pile. Traditional Chinese coverage is limited. Japanese is read for horizontal print; vertical text, handwriting and other scripts aren’t reliable. The camera scans what is inside the viewfinder, so keep card edges in view; a very low-contrast card on a pale desk can still be missed by live capture and is better added as a photo. [Read the test results and limitations](EVALUATION.md).
 
 ## Run it yourself
 

@@ -930,6 +930,82 @@ dialog[open] {
   margin-top: 20px;
   gap: 12px;
 }
+.match-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.match-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 40px;
+  background: #edf2ff;
+  color: #315ee6;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: normal;
+}
+.match-chip.weak {
+  background: #fff3dc;
+  color: #8a5300;
+}
+.match-chip.small {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+.match-hint,
+.match-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+.match-list {
+  margin-top: 14px;
+  gap: 8px;
+}
+.match-item {
+  border-bottom: 1px solid #e9edf4;
+  padding-bottom: 8px;
+}
+.match-item:last-child {
+  border-bottom: none;
+}
+.match-session {
+  display: block;
+  padding: 0 10px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.match-item .card-row {
+  border-bottom: none;
+  padding: 10px 8px;
+  gap: 8px;
+}
+.match-item .card-row img {
+  width: 50px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.match-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 0 8px 2px;
+}
+.match-action {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 4px 2px;
+  font-size: 13px;
+  text-align: right;
+  white-space: normal;
+}
 .choice {
   padding: 14px;
   gap: 12px;

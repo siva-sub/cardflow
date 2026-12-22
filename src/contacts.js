@@ -1101,41 +1101,932 @@ export function refreshIdentity(card) {
   return { ...card, identity, fields: card.edited || !name ? card.fields : normalize({ name }) }
 }
 
-// No destructive merging. Every group can be recomputed from its editable sources.
-export function groups(cards, region) {
-  const list = [],
-    index = new Map()
-  for (const card of cards) {
-    const f = normalize(card.fields, region)
-    const name = key(f.name)
-    const keys = split(f.email)
-      .filter((s) => s.includes('@'))
-      .map((e) =>
-        /^(info|office|support|sales|hello|contact|admin|team)@/i.test(e)
-          ? name && `shared:${name}:${e}`
-          : `email:${e}`,
-      )
-    if (name) {
-      for (const tel of split(f.phone)) if (tel.length >= 7) keys.push(`phone:${name}:${tel}`)
+// ---------------------------------------------------------------------------
+// Duplicate matching. Precision first: every merge needs a shared evidence key
+// (email, phone, QR or a shared mailbox plus a compatible name); names alone
+// never match; clearly different names never merge; shared office lines cannot
+// join different people; and the union is conflict-aware so a chain of keys
+// cannot pull incompatible names into one group. All groups stay derived from
+// the editable source records and can be recomputed at any time.
+const ROLE_WORDS = new Set(
+  `info information office support sales hello hi contact contacts contactus admin administrator
+  team hr humanresources people careers career jobs job hiring recruiting recruitment recruit
+  talent talents enquiries enquiry inquiries inquiry events event marketing press media
+  communications comms pr reception frontdesk frontoffice general mail email billing accounts
+  accounting invoices invoice finance legal compliance privacy security it tech techsupport
+  help helpdesk service services customer customers customercare customerservice care feedback
+  complaints partners partnership partnerships business businessdevelopment bd ir investor
+  investors news newsletter updates webmaster postmaster noreply donotreply notifications
+  alerts orders booking bookings reservations operations ops procurement purchasing vendor
+  vendors supplier suppliers staff welcome ask questions admissions registrar faq faqs clients
+  client customersuccess success alumni community members membership volunteer volunteers
+  grants giving foundation pressoffice mediaoffice corp corporate investorrelations personnel
+  payroll payments payment receipts tax treasury risk audit quality qa rd research lab labs
+  studio design product projects project program programmes programs dept department division
+  unit branch hq headquarters main singapore tokyo seoul korea japan china asia global apac
+  emea americas europe london ny nyc sf sydney melbourne dubai india australia usa uk sg hk tw
+  shanghai beijing bangalore taipei osaka kyoto reply`
+    .split(/\s+/)
+    .filter(Boolean),
+)
+
+function roleCollapsed(value) {
+  if (!value) return false
+  const ok = new Array(value.length + 1).fill(false)
+  ok[0] = true
+  for (let i = 1; i <= value.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if (ok[j] && ROLE_WORDS.has(value.slice(j, i))) {
+        ok[i] = true
+        break
+      }
     }
-    // QR-only cards often encode a profile URL rather than a contact record.
-    if (!card.identity && !keys.some(Boolean) && card.qr?.length && !f.email && !f.phone) {
-      keys.push(`qr:${name}:${JSON.stringify([...card.qr].sort())}`)
-    }
-    const matches = [...new Set(keys.map((k) => index.get(k)).filter(Boolean))]
-    const group = matches[0] || { members: [], keys: [] }
-    if (!matches.length) list.push(group)
-    for (const other of matches.slice(1)) {
-      group.members.push(...other.members)
-      group.keys.push(...other.keys)
-      list.splice(list.indexOf(other), 1)
-    }
-    group.members.push({ ...card, fields: f })
-    group.keys.push(...keys.filter(Boolean))
-    for (const k of group.keys) index.set(k, group)
   }
-  return list.map(({ members }) => {
-    members.sort((a, b) => (b.edited || b.time) - (a.edited || a.time))
+  return ok[value.length]
+}
+
+// Role or functional mailbox: info@, hr@, careers@, events@, singapore@, faq@,
+// frontdesk.orbit@, hr.sg@, info2@, customerservice@ and similar. A role word
+// makes the mailbox weak evidence even when it sits beside a person's name.
+function mailboxRole(email) {
+  const value = clean(email).toLowerCase()
+  const at = value.lastIndexOf('@')
+  if (at <= 0) return false
+  const local = value.slice(0, at).replace(/\+.*$/, '')
+  const parts = local.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (!parts.length) return false
+  const norm = parts.map((p) => p.replace(/\d+$/u, '')).filter(Boolean)
+  if (!norm.length) return false
+  if (norm.some((p) => ROLE_WORDS.has(p))) return true
+  return roleCollapsed(norm.join(''))
+}
+
+const NAME_SUFFIX =
+  /\b(?:ph\.?\s*d|m\.?\s*d|m\.?\s*b\.?\s*a|d\.?\s*d\.?\s*s|ed\.?\s*d|j\.?\s*r|s\.?\s*r|ii|iii|iv|esq|cpa|pmp|cfa)\.?(?=\s|$)/gi
+const NAME_HONORIFIC = /^(?:dr|mr|mrs|ms|miss|prof|sir|madam|rev)\.?\s+/i
+// Common traditional to simplified pairs for personal/company names. Not a full
+// conversion table: it only lets the same printed name match across card styles.
+const TRAD_SIMP = new Map(
+  (
+    '偉伟 國国 華华 東东 陳陈 張张 劉刘 楊杨 黃黄 趙赵 吳吴 鄭郑 許许 傑杰 軒轩 瑋玮 碩硕 聖圣 穎颖 鳳凤 鴻鸿 鵬鹏 麗丽 龍龙 強强 慶庆 豐丰 貴贵 榮荣 興兴 達达 遠远 進进 運运 連连 愛爱 樂乐 書书 雲云 電电 話话 網网 資资 訊讯 數数 據据 軟软 體体 醫医 藥药 學学 術术 專专 師师 會会 計计 財财 務务 銀银 產产 實实 寶宝 時时 間间 門门 問问 題题 開开 關关 發发 現现 場场 機机 構构 權权 條条 約约 簽签 證证 號号 樓楼 層层 區区 縣县 鄉乡 鎮镇 莊庄 園园 藝艺 創创 設设 廣广 傳传 聞闻 報报 導导 編编 輯辑 記记 訪访 談谈 說说 講讲 議议 論论 覽览 動动 獎奖 贊赞 贈赠 誌志 願愿 義义 護护 檢检 驗验 測测 試试 療疗 診诊 險险 債债 託托 賃赁 買买 賣卖 購购 銷销 價价 費费 稅税 賬账 戶户 單单 審审 對对 總总 經经 長长 監监 執执 濟济 顧顾 夥伙 檔档 員员 辦办 項项 營营 採采 環环 衛卫 質质 製制 應应 鏈链 輸输 倉仓 儲储 車车 綠绿 轉转 農农 飲饮 遊游 飯饭 貨货 築筑 內内 裝装 養养 潔洁 訓训 練练 兒儿 補补 習习 課课 畢毕 憑凭 績绩 雜杂 圖图 館馆 庫库 視视 覺觉 儀仪 統统 聯联 絡络 詢询 註注 冊册 帳账 碼码 訂订 閱阅 結结 匯汇 續续 細细 額额 優优 惠惠 禮礼 欄栏 郵邮 絲丝 頁页 組组 團团 隊队 協协 係系 處处 業业 葉叶 賴赖 謝谢 蘇苏 盧卢 蕭萧 羅罗 呂吕 孫孙 鍾钟 馬马 鄧邓 馮冯 韓韩 陸陆 龍龙 龔龚 譚谭 賈贾 賀贺 顧顾'
+      .split(/\s+/)
+      .filter((pair) => pair.length === 2 && pair[0] !== pair[1])
+      .map((pair) => [pair[0], pair[1]])
+  ),
+)
+
+const KANA_START = 0x30a1
+const KANA_END = 0x30f6
+const KANA_SHIFT = 0x60
+
+function nameSig(raw, nearEmails) {
+  let text = clean(raw).normalize('NFKC')
+  if (!text) {
+    return { tokens: [], concat: '', sortedKey: '', latin: [], buckets: {}, alias: [], aliasKeys: [], key: '' }
+  }
+  text = text.replace(NAME_HONORIFIC, '').replace(NAME_SUFFIX, ' ')
+  text = text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+  let out = ''
+  for (const ch of text) {
+    const mapped = TRAD_SIMP.get(ch)
+    out += mapped || ch
+  }
+  out = out.replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - KANA_SHIFT))
+  const tokens = out.split(/\s+/).filter(Boolean)
+  const buckets = {}
+  for (const token of tokens) {
+    let bucket = 'Other'
+    if (/^\p{Script=Latin}+$/u.test(token)) bucket = 'Latin'
+    else if (/^\p{Script=Han}+$/u.test(token)) bucket = 'Han'
+    else if (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(token)) bucket = 'Kana'
+    else if (/^\p{Script=Hangul}+$/u.test(token)) bucket = 'Hangul'
+    else if (/^\p{Script=Cyrillic}+$/u.test(token)) bucket = 'Cyrillic'
+    ;(buckets[bucket] ||= []).push(token)
+  }
+  const alias = []
+  for (const email of nearEmails) {
+    const at = email.lastIndexOf('@')
+    if (at <= 0) continue
+    const local = email
+      .slice(0, at)
+      .replace(/\+.*$/, '')
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, '')
+      .normalize('NFC')
+      .toLowerCase()
+    const parts = local
+      .split(/[^\p{L}\p{N}]+/u)
+      .map((p) => p.replace(/\d+$/u, ''))
+      .filter(Boolean)
+    if (!parts.length) continue
+    alias.push({ parts, concat: parts.join(''), latin: parts.every((p) => /^\p{Script=Latin}+$/u.test(p)) })
+  }
+  const sorted = [...tokens].sort()
+  return {
+    raw: clean(raw),
+    tokens,
+    concat: tokens.join(''),
+    sorted,
+    sortedKey: sorted.join('\u0001'),
+    latin: buckets.Latin || [],
+    buckets,
+    alias,
+    key: `${out}|${tokens.join('\u0001')}|${alias.map((a) => a.concat).join('\u0001')}`,
+  }
+}
+
+function permutations(arr) {
+  if (arr.length <= 1) return [arr]
+  if (arr.length > 4) return [arr, [...arr].reverse()]
+  const out = []
+  for (let i = 0; i < arr.length; i++) {
+    const rest = [...arr.slice(0, i), ...arr.slice(i + 1)]
+    for (const tail of permutations(rest)) out.push([arr[i], ...tail])
+  }
+  return out
+}
+
+function isInsertion(a, b) {
+  // true when deleting one character from b gives a (b is longer)
+  if (b.length !== a.length + 1) return false
+  for (let i = 0; i < b.length; i++) if (b.slice(0, i) + b.slice(i + 1) === a) return true
+  return false
+}
+
+function isTransposition(a, b) {
+  if (a.length !== b.length || a.length < 5) return false
+  const diff = []
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i)
+  return (
+    diff.length === 2 &&
+    diff[1] === diff[0] + 1 &&
+    a[diff[0]] === b[diff[1]] &&
+    a[diff[1]] === b[diff[0]]
+  )
+}
+
+function tokenPair(a, b) {
+  if (a === b) return { kind: 'exact', anchor: true, weak: false }
+  const short = a.length <= b.length ? a : b
+  const long = a.length <= b.length ? b : a
+  if (short.length === 1 && long.length > 1 && long.startsWith(short))
+    return { kind: 'initial', anchor: false, weak: false }
+  if (short.length >= 3 && long.length > short.length && long.startsWith(short))
+    return { kind: 'prefix', anchor: short.length >= 4, weak: short.length < 4 }
+  if (isInsertion(short, long) && long.length >= 5)
+    return { kind: 'fuzzy', anchor: true, weak: long.length < 6 }
+  if (short.length === long.length && short.length >= 6 && short[0] === long[0]) {
+    const diff = []
+    for (let i = 0; i < short.length; i++) if (short[i] !== long[i]) diff.push(i)
+    if (diff.length === 1) return { kind: 'fuzzy', anchor: true, weak: false }
+  }
+  if (isTransposition(short, long)) return { kind: 'fuzzy', anchor: true, weak: short.length < 6 }
+  return null
+}
+
+const KIND_RANK = { exact: 6, fuzzy: 5, prefix: 4, initial: 3, subset: 2 }
+const KIND_ORDER = ['exact', 'fuzzy', 'prefix', 'initial', 'subset']
+
+function betterState(a, b) {
+  if (!a) return b
+  if (!b) return a
+  if (a.anchors !== b.anchors) return a.anchors > b.anchors ? a : b
+  if (a.rank !== b.rank) return a.rank > b.rank ? a : b
+  if (a.weak !== b.weak) return !a.weak ? a : b
+  if (a.nonexact !== b.nonexact) return a.nonexact < b.nonexact ? a : b
+  return a
+}
+
+function alignTokens(shortArr, longArr) {
+  const n = shortArr.length
+  const m = longArr.length
+  if (!n || n > m) return null
+  // states for first i short tokens using first j long tokens
+  let row = new Array(m + 1).fill(null)
+  row[0] = { ok: true, anchors: 0, kinds: [], rank: 0, nonexact: 0, weak: false }
+  for (let j = 1; j <= m; j++) row[j] = row[j - 1] // skip long token
+  for (let i = 1; i <= n; i++) {
+    const next = new Array(m + 1).fill(null)
+    for (let j = 1; j <= m; j++) {
+      let best = next[j - 1] // skip long[j-1]
+      const prev = row[j - 1]
+      if (prev?.ok) {
+        const pair = tokenPair(shortArr[i - 1], longArr[j - 1])
+        if (pair) {
+          const kinds = pair.kind === 'exact' ? prev.kinds : [...prev.kinds, pair.kind]
+          const cand = {
+            ok: true,
+            anchors: prev.anchors + (pair.anchor ? 1 : 0),
+            kinds,
+            rank: Math.max(prev.rank, KIND_RANK[pair.kind] || 0),
+            nonexact: prev.nonexact + (pair.kind === 'exact' ? 0 : 1),
+            weak: prev.weak || pair.weak,
+          }
+          best = betterState(best, cand)
+        }
+      }
+      next[j] = best
+    }
+    row = next
+  }
+  const state = row[m]
+  // Two partial forms ("Alex L" and "A Lee") can both be initial-only; allow
+  // that when every token matched and there are at least two tokens, but never
+  // accept a lone initial ("A") as compatible with a full name.
+  if (!state?.ok || (!state.anchors && n < 2)) return null
+  // If every short token matched exactly and the short list is shorter, the
+  // relation is a token subset; otherwise the strongest non-exact kind decides.
+  const nonExact = state.kinds.filter((k) => k !== 'exact')
+  let kind
+  if (!nonExact.length) kind = n < m ? 'subset' : 'exact'
+  else if (nonExact.includes('fuzzy')) kind = 'fuzzy'
+  else if (nonExact.includes('prefix')) kind = 'prefix'
+  else if (nonExact.includes('initial')) kind = 'initial'
+  else kind = 'subset'
+  return { kind, anchor: state.anchors > 0, weak: state.weak }
+}
+
+function compareLatin(aTokens, bTokens) {
+  if (!aTokens.length || !bTokens.length) return null
+  if (aTokens.join('') === bTokens.join('')) return { level: 'same', kind: 'exact' }
+  if ([...aTokens].sort().join('\u0001') === [...bTokens].sort().join('\u0001'))
+    return { level: 'same', kind: 'exact' }
+  let best = null
+  const aOrders = permutations(aTokens)
+  const bOrders = permutations(bTokens)
+  for (const A of aOrders) {
+    for (const B of bOrders) {
+      for (const [first, second] of [
+        [A, B],
+        [B, A],
+      ]) {
+        const state = alignTokens(first, second)
+        if (!state) continue
+        if (
+          !best ||
+          KIND_RANK[state.kind] > KIND_RANK[best.kind] ||
+          (KIND_RANK[state.kind] === KIND_RANK[best.kind] && (!state.weak ? 1 : 0) > (!best.weak ? 1 : 0)) ||
+          (KIND_RANK[state.kind] === KIND_RANK[best.kind] && state.weak === best.weak && first.length < best.first.length)
+        ) {
+          best = { kind: state.kind, weak: state.weak, first }
+        }
+      }
+    }
+  }
+  if (!best) return { level: 'different', kind: 'different' }
+  return { level: 'compatible', kind: best.kind, weak: Boolean(best.weak) }
+}
+
+function compareCJK(aTokens, bTokens) {
+  const a = aTokens.join('')
+  const b = bTokens.join('')
+  if (!a || !b) return null
+  if (a === b) return { level: 'same', kind: 'exact' }
+  const short = a.length <= b.length ? a : b
+  const long = a.length <= b.length ? b : a
+  if (short.length >= 2 && (long.startsWith(short) || long.endsWith(short)))
+    return { level: 'compatible', kind: 'prefix' }
+  return { level: 'different', kind: 'different' }
+}
+
+function compareScript(script, aTokens, bTokens) {
+  if (script === 'Latin') return compareLatin(aTokens, bTokens)
+  if (script === 'Han' || script === 'Kana' || script === 'Hangul') return compareCJK(aTokens, bTokens)
+  const a = aTokens.join('')
+  const b = bTokens.join('')
+  return a === b ? { level: 'same', kind: 'exact' } : { level: 'different', kind: 'different' }
+}
+
+function aliasConcats(alias) {
+  if (!alias.latin) return []
+  return permutations(alias.parts).map((parts) => parts.join(''))
+}
+
+function aliasMatch(aSig, bSig) {
+  // Does a's own email localpart spell b's full printed name (or vice versa)?
+  // This bridges cross-script cards and nicknames when the localpart is a full
+  // name; a single matching given name is only a partial signal.
+  let partial = false
+  for (const [from, to] of [
+    [aSig, bSig],
+    [bSig, aSig],
+  ]) {
+    if (!to.latin.length) continue
+    const nameVariants = new Set(permutations(to.latin).map((t) => t.join('')))
+    const toTokens = new Set(to.latin)
+    for (const alias of from.alias) {
+      if (!alias.latin) continue
+      const concat = alias.concat
+      let full = false
+      for (const variant of nameVariants) {
+        if (variant === concat) {
+          full = true
+          break
+        }
+      }
+      if (!full && alias.parts.length >= 2) {
+        // "qiaowei.tan" against "Tan Qiao Wei": every alias part must be a
+        // concatenation of consecutive name tokens (order-insensitive).
+        const joined = alias.parts.join('')
+        if (nameVariants.has(joined)) full = true
+      }
+      if (full) return 'strong'
+      if (alias.parts.some((p) => toTokens.has(p))) partial = true
+    }
+  }
+  return partial ? 'partial' : null
+}
+
+const SCRIPT_ORDER = ['Latin', 'Han', 'Kana', 'Hangul', 'Cyrillic', 'Other']
+
+function rawRelation(aSig, bSig) {
+  if (!aSig.tokens.length || !bSig.tokens.length)
+    return { level: 'unknown', kind: 'missing', counts: [aSig.tokens.length, bSig.tokens.length] }
+  const counts = [aSig.tokens.length, bSig.tokens.length]
+  if (aSig.concat === bSig.concat || aSig.sortedKey === bSig.sortedKey)
+    return { level: 'same', kind: 'exact', counts }
+  let direct = null
+  const shared = []
+  for (const script of SCRIPT_ORDER) {
+    if (aSig.buckets[script]?.length && bSig.buckets[script]?.length) shared.push(script)
+  }
+  if (shared.length) {
+    const results = shared.map((s) => compareScript(s, aSig.buckets[s], bSig.buckets[s]))
+    if (results.some((r) => r.level === 'different')) direct = { level: 'different', kind: 'different', counts }
+    else if (results.every((r) => r.level === 'same')) direct = { level: 'same', kind: 'exact', counts }
+    else {
+      const kinds = results.filter((r) => r.level !== 'same').map((r) => r.kind)
+      const kind =
+        kinds.find((k) => k === 'fuzzy') ||
+        kinds.find((k) => k === 'prefix') ||
+        kinds.find((k) => k === 'initial') ||
+        'subset'
+      direct = {
+        level: 'compatible',
+        kind,
+        counts,
+        weak: results.some((r) => r.weak && (r.kind === 'prefix' || r.kind === 'fuzzy')),
+      }
+    }
+  } else {
+    direct = { level: 'maybe', kind: 'script', counts }
+  }
+  const alias = aliasMatch(aSig, bSig)
+  if (alias === 'strong' && direct.level !== 'same') return { level: 'compatible', kind: 'alias', counts }
+  if (direct.level === 'different') return direct
+  if (direct.level === 'maybe') {
+    if (alias === 'partial') return { level: 'compatible', kind: 'alias-partial', counts }
+    return direct
+  }
+  return direct
+}
+
+function companyTokens(raw) {
+  const legal = new Set(
+    'inc incorporated ltd limited llc llp plc pty pte co company corp corporation gmbh kk k sa bv ag group holdings holding the and'.split(
+      ' ',
+    ),
+  )
+  const text = clean(raw)
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+  if (!text) return []
+  return [...new Set(text.split(/\s+/).filter((t) => t.length >= 2 && !legal.has(t)))]
+}
+
+function titleInfo(raw) {
+  const text = clean(raw)
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+  if (!text) return { tokens: [], latin: false }
+  const tokens = [...new Set(text.split(/\s+/).filter((t) => t.length >= 2))]
+  const latin = tokens.some((t) => /^\p{Script=Latin}+$/u.test(t))
+  return { tokens, latin }
+}
+
+function titleConflict(a, b) {
+  if (!a.tokens.length || !b.tokens.length || !a.latin || !b.latin) return false
+  for (const x of a.tokens) {
+    for (const y of b.tokens) {
+      if (x === y) return false
+      const short = x.length <= y.length ? x : y
+      const long = x.length <= y.length ? y : x
+      if (short.length >= 3 && long.startsWith(short)) return false
+      if (short.length >= 6 && long.length >= 6 && isTransposition(short, long)) return false
+    }
+  }
+  return true
+}
+
+function companyConflict(a, b) {
+  if (!a.length || !b.length) return false
+  return !a.some((t) => b.includes(t))
+}
+
+function sharedNameClusters(indices, info, relate) {
+  const reps = []
+  const seen = new Set()
+  for (const i of indices) {
+    if (!info[i].sig.tokens.length) continue
+    const k = info[i].sig.key
+    if (seen.has(k)) continue
+    seen.add(k)
+    reps.push(i)
+  }
+  for (let x = 0; x < reps.length; x++) {
+    for (let y = x + 1; y < reps.length; y++) {
+      if (relate(info[reps[x]].sig, info[reps[y]].sig).level === 'different') return true
+    }
+  }
+  return false
+}
+
+// Candidate pair generator for a block of cards that share an evidence key.
+// Exact names chain directly; different spellings meet through token, prefix,
+// script and structural buckets so cost stays near linear on large blocks.
+function candidatePairs(indices, info, n) {
+  const pairs = new Set()
+  const add = (i, j) => {
+    if (i === j) return
+    pairs.add(i < j ? i * n + j : j * n + i)
+  }
+  const buckets = new Map()
+  const bucket = (key, i) => {
+    let arr = buckets.get(key)
+    if (!arr) buckets.set(key, (arr = []))
+    arr.push(i)
+  }
+  const exact = new Map()
+  for (const i of indices) {
+    const sig = info[i].sig
+    if (!sig.tokens.length) continue
+    let arr = exact.get(sig.concat)
+    if (!arr) exact.set(sig.concat, (arr = []))
+    arr.push(i)
+    for (const t of sig.tokens) {
+      bucket('t:' + t, i)
+      if (t.length >= 4) bucket('p:' + t.slice(0, 4), i)
+    }
+    for (const alias of sig.alias) {
+      for (const p of alias.parts) {
+        bucket('t:' + p, i)
+        if (p.length >= 4) bucket('p:' + p.slice(0, 4), i)
+      }
+    }
+    const L = sig.latin
+    if (L.length) {
+      bucket('lf:' + L[0][0] + '|' + L[L.length - 1], i)
+      bucket('fl:' + L[0] + '|' + L[L.length - 1][0], i)
+      bucket('fi:' + L[0][0] + '|' + L[L.length - 1].slice(0, 2), i)
+      bucket('li:' + L[L.length - 1][0] + '|' + L[0].slice(0, 2), i)
+    }
+    for (const script of ['Han', 'Kana', 'Hangul']) {
+      const T = sig.buckets[script]
+      if (T?.length) {
+        const c = T.join('')
+        bucket('c:' + script + ':' + c.slice(0, 2), i)
+        bucket('c2:' + script + ':' + c.slice(-2), i)
+      }
+    }
+  }
+  for (const arr of exact.values()) for (let k = 1; k < arr.length; k++) add(arr[k - 1], arr[k])
+  for (const arr of buckets.values()) {
+    if (arr.length < 2) continue
+    // Very wide buckets (hundreds of cards sharing a first name) are bounded;
+    // exact names and other keys still connect the pairs that matter.
+    const list = arr.length > 80 ? arr.slice(0, 80) : arr
+    for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) add(list[x], list[y])
+  }
+  return pairs
+}
+
+function phonePairAllowed(ca, cb, rel, phoneShared) {
+  const namedA = ca.sig.tokens.length > 0
+  const namedB = cb.sig.tokens.length > 0
+  if (!namedA && !namedB) return { ok: false }
+  if (!namedA || !namedB) {
+    if (phoneShared) return { ok: false }
+    return { ok: true, missingName: true }
+  }
+  if (rel.level === 'different' || rel.level === 'maybe' || rel.level === 'unknown') return { ok: false }
+  const personal = ca.nonRoleEmails.length + cb.nonRoleEmails.length
+  const sharedRole = ca.roleEmails.some((e) => cb.roleEmails.includes(e))
+  if (phoneShared) {
+    if (rel.level === 'compatible') {
+      // Initial/OCR/alias variants may follow the person's other cards on an
+      // office line when a personal or shared-role mailbox anchors them; a
+      // bare token subset or partial alias is not enough.
+      if (['subset', 'alias-partial'].includes(rel.kind)) return { ok: false }
+      if (!personal && !sharedRole) return { ok: false }
+    } else if (rel.level === 'same') {
+      // Same-name colleagues on a shared office line need one personal or
+      // shared-role signal; otherwise a nameless duplicate is ambiguous.
+      if (!personal && !sharedRole) return { ok: false }
+    } else return { ok: false }
+  }
+  return { ok: true, missingName: false }
+}
+
+function rolePairAllowed(rel) {
+  if (rel.level === 'same') return true
+  if (rel.level !== 'compatible') return false
+  if (rel.kind === 'alias-partial') return false
+  // A shared mailbox cannot rely on a weak nickname/OCR connection such as
+  // "Ben" vs "Benedict" or "Lena" vs "Elena": different people may share it.
+  if ((rel.kind === 'prefix' || rel.kind === 'fuzzy') && rel.weak) return false
+  if (rel.kind === 'subset') return Math.min(...rel.counts) >= 2
+  return true
+}
+
+function emailPairAllowed(rel, shared) {
+  if (rel.level === 'different') return false
+  if (shared) return rel.level === 'same' || rel.level === 'compatible'
+  return true
+}
+
+function qrPairAllowed(rel, bothNamed) {
+  if (!bothNamed) return true
+  return rel.level === 'same' || rel.level === 'compatible'
+}
+
+function collectExclusions(cards, options) {
+  const map = new Map()
+  const add = (a, b) => {
+    if (a === undefined || a === null || b === undefined || b === null || String(a) === String(b)) return
+    const x = String(a)
+    const y = String(b)
+    let set = map.get(x)
+    if (!set) map.set(x, (set = new Set()))
+    set.add(y)
+    set = map.get(y)
+    if (!set) map.set(y, (set = new Set()))
+    set.add(x)
+  }
+  for (const card of cards) {
+    const ex = card.matchExclude
+    if (ex == null) continue
+    if (Array.isArray(ex) || ex instanceof Set) for (const other of ex) add(card.id, other)
+    else add(card.id, ex)
+  }
+  const extra = options?.exclude
+  if (extra) {
+    for (const pair of extra) {
+      if (Array.isArray(pair)) add(pair[0], pair[1])
+      else if (pair && typeof pair === 'object') add(pair.a ?? pair[0], pair.b ?? pair[1])
+    }
+  }
+  return map
+}
+
+// No destructive merging. Every group can be recomputed from its editable sources.
+export function groups(cards, region, options) {
+  const n = cards.length
+  if (!n) return []
+  const excludeMap = collectExclusions(cards, options)
+  const emailRoles = new Map()
+  const isRole = (email) => {
+    let flag = emailRoles.get(email)
+    if (flag === undefined) {
+      flag = mailboxRole(email)
+      emailRoles.set(email, flag)
+    }
+    return flag
+  }
+  const sharedEmails = new Set()
+  const sharedPhones = new Set()
+  const info = cards.map((card, index) => {
+    const f = normalize(card.fields, region)
+    const emails = split(f.email).filter((e) => e.includes('@'))
+    const phones = split(f.phone).filter((tel) => tel.length >= 7)
+    const nearEmails = emails.filter((e) => !isRole(e))
+    const rawName = f.name
+    return {
+      index,
+      card,
+      fields: f,
+      rawName,
+      sig: nameSig(rawName, nearEmails),
+      emails,
+      roleEmails: [],
+      nonRoleEmails: nearEmails,
+      phones,
+      qrPayloads: [...new Set(card.qr || [])].sort(),
+      qrEligible: !card.identity && Boolean(card.qr?.length) && !emails.length && !phones.length,
+      companyTokens: companyTokens(f.company),
+      title: titleInfo(f.title),
+    }
+  })
+  for (const c of info) c.roleEmails = c.emails.filter((e) => isRole(e))
+
+  const relCache = new Map()
+  const relate = (aSig, bSig) => {
+    const k = aSig.key < bSig.key ? `${aSig.key}\u0000${bSig.key}` : `${bSig.key}\u0000${aSig.key}`
+    let r = relCache.get(k)
+    if (!r) {
+      r = rawRelation(aSig, bSig)
+      relCache.set(k, r)
+    }
+    return r
+  }
+
+  // ---- evidence blocks and candidate edges ---------------------------------
+  const edges = []
+  const addEdge = (a, b, kind, value, score, shared, rel, phoneShared = false, missingName = false) => {
+    if (a === b) return
+    edges.push({ a, b, kind, value, score, shared, rel, phoneShared, missingName })
+  }
+  const blocksBy = (keyOf) => {
+    const blocks = new Map()
+    for (const c of info) {
+      for (const key of keyOf(c)) {
+        let arr = blocks.get(key)
+        if (!arr) blocks.set(key, (arr = []))
+        arr.push(c.index)
+      }
+    }
+    return blocks
+  }
+
+  // Email blocks: personal mail is strong; role mail needs a compatible name.
+  for (const [email, indices] of blocksBy((c) => c.emails)) {
+    if (indices.length < 2) continue
+    const role = isRole(email)
+    const named = indices.filter((i) => info[i].sig.tokens.length)
+    let shared = false
+    if (!role) {
+      shared = sharedNameClusters(indices, info, relate)
+      if (shared) sharedEmails.add(email)
+    }
+    const pairs = candidatePairs(named, info, n)
+    const consider = (i, j) => {
+      const a = info[i]
+      const b = info[j]
+      const rel = relate(a.sig, b.sig)
+      if (role) {
+        if (!rolePairAllowed(rel)) return
+        addEdge(i, j, 'role-email', email, rel.level === 'same' ? 72 : 68, true, rel)
+      } else {
+        if (!emailPairAllowed(rel, shared)) return
+        addEdge(i, j, 'email', email, shared ? 52 : 100, shared, rel)
+      }
+    }
+    for (const p of pairs) consider(Math.floor(p / n), p % n)
+    if (!role) {
+      const missing = indices.filter((i) => !info[i].sig.tokens.length)
+      if (missing.length) {
+        if (!shared) {
+          // One personal mailbox can absorb a card whose name OCR missed; an
+          // alias seen with different names cannot identify a nameless card.
+          const reps = []
+          const seen = new Set()
+          for (const i of named) {
+            const k = info[i].sig.key
+            if (!seen.has(k)) {
+              seen.add(k)
+              reps.push(i)
+            }
+          }
+          for (const m of missing) {
+            if (reps.length) {
+              for (const r of reps) {
+                const rel = relate(info[m].sig, info[r].sig)
+                addEdge(m, r, 'email', email, 100, false, rel)
+              }
+            }
+            for (const m2 of missing) if (m2 > m) addEdge(m, m2, 'email', email, 100, false, { level: 'unknown', kind: 'missing', counts: [0, 0] })
+          }
+        }
+      }
+    }
+  }
+
+  // Phone blocks: a line seen with clearly different names is a shared office
+  // line and never merges those names; compatible names may still match.
+  for (const [tel, indices] of blocksBy((c) => c.phones)) {
+    if (indices.length < 2) continue
+    const phoneShared = sharedNameClusters(indices, info, relate)
+    if (phoneShared) sharedPhones.add(tel)
+    const named = indices.filter((i) => info[i].sig.tokens.length)
+    const missing = indices.filter((i) => !info[i].sig.tokens.length)
+    const pairs = candidatePairs(named, info, n)
+    for (const p of pairs) {
+      const i = Math.floor(p / n)
+      const j = p % n
+      const a = info[i]
+      const b = info[j]
+      const rel = relate(a.sig, b.sig)
+      const allowed = phonePairAllowed(a, b, rel, phoneShared)
+      if (!allowed.ok) continue
+      let score
+      if (rel.level === 'same') score = phoneShared ? 62 : 90
+      else score = phoneShared ? 58 : 86
+      addEdge(i, j, 'phone', tel, score, phoneShared, rel, phoneShared, allowed.missingName)
+    }
+    if (!phoneShared && missing.length && named.length) {
+      // A nameless rescan may follow the single name cluster on this line,
+      // unless the block already holds ambiguous cross-script names.
+      let ambiguous = false
+      const reps = []
+      const seen = new Set()
+      for (const i of named) {
+        const k = info[i].sig.key
+        if (!seen.has(k)) {
+          seen.add(k)
+          reps.push(i)
+        }
+      }
+      for (let x = 0; x < reps.length && !ambiguous; x++) {
+        for (let y = x + 1; y < reps.length; y++) {
+          const r = relate(info[reps[x]].sig, info[reps[y]].sig)
+          if (r.level === 'maybe' || r.level === 'different') {
+            ambiguous = true
+            break
+          }
+        }
+      }
+      if (!ambiguous) {
+        for (const m of missing) {
+          for (const r of reps) {
+            const rel = relate(info[m].sig, info[r].sig)
+            addEdge(m, r, 'phone', tel, 80, false, rel, false, true)
+          }
+        }
+      }
+    }
+  }
+
+  // QR-only blocks: the payload must match; compatible names may vary (OCR),
+  // while different names on a shared profile/company QR stay apart. Nameless
+  // cards join only an unambiguous single-name block.
+  const qrBlocks = new Map()
+  for (const c of info) {
+    if (!c.qrEligible || !c.qrPayloads.length) continue
+    const key = JSON.stringify(c.qrPayloads)
+    let arr = qrBlocks.get(key)
+    if (!arr) qrBlocks.set(key, (arr = []))
+    arr.push(c.index)
+  }
+  for (const [key, indices] of qrBlocks) {
+    if (indices.length < 2) continue
+    const payloads = JSON.parse(key)
+    const value = payloads.length === 1 ? payloads[0] : payloads.join('\n')
+    const named = indices.filter((i) => info[i].sig.tokens.length)
+    const missing = indices.filter((i) => !info[i].sig.tokens.length)
+    const pairs = candidatePairs(named, info, n)
+    let multiCluster = false
+    for (const p of pairs) {
+      const i = Math.floor(p / n)
+      const j = p % n
+      const a = info[i]
+      const b = info[j]
+      const rel = relate(a.sig, b.sig)
+      if (!qrPairAllowed(rel, true)) {
+        if (rel.level === 'different' || rel.level === 'maybe') multiCluster = true
+        continue
+      }
+      addEdge(i, j, 'qr', value, 95, false, rel)
+    }
+    if (!named.length) {
+      for (let k = 1; k < missing.length; k++) addEdge(missing[k - 1], missing[k], 'qr', value, 95, false, { level: 'unknown', kind: 'missing', counts: [0, 0] })
+    } else if (!multiCluster && missing.length) {
+      // Attach nameless scans only when every named card in the block agrees.
+      const reps = named.filter((i, k) => named.findIndex((j) => info[j].sig.key === info[i].sig.key) === k)
+      let ambiguous = false
+      for (let x = 0; x < reps.length && !ambiguous; x++) {
+        for (let y = x + 1; y < reps.length; y++) {
+          const r = relate(info[reps[x]].sig, info[reps[y]].sig)
+          if (r.level === 'different' || r.level === 'maybe') ambiguous = true
+        }
+      }
+      if (!ambiguous) for (const m of missing) addEdge(m, reps[0], 'qr', value, 95, false, { level: 'unknown', kind: 'missing', counts: [0, 0] })
+    }
+  }
+
+  // ---- conflict-aware union -------------------------------------------------
+  // Process strongest evidence first. Before unioning two clusters, verify that
+  // every cross-pair is allowed: no exclusion, no clearly different names, no
+  // conflicting personal emails, and (for mailboxes/phones) no conflicting
+  // titles or companies. This stops A-B, B-C chains from merging A and C when
+  // their names or employers disagree.
+  info.forEach((c) => {
+    c.idKey = c.card.id === undefined || c.card.id === null ? null : String(c.card.id)
+    c.conflictEmails = c.nonRoleEmails.filter((e) => !sharedEmails.has(e))
+  })
+  const parent = info.map((c) => c.index)
+  const comps = info.map((c) => ({
+    root: c.index,
+    members: [c.index],
+    ids: new Set(c.idKey === null ? [] : [c.idKey]),
+    names: new Map(c.sig.tokens.length ? [[c.sig.key, c.sig]] : []),
+    conflictEmails: new Set(c.conflictEmails),
+    titles: new Map(c.title.tokens.length ? [[c.title.tokens.join('\u0001'), c.title]] : []),
+    companies: new Map(c.companyTokens.length ? [[c.companyTokens.join('\u0001'), c.companyTokens]] : []),
+  }))
+  const find = (i) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    }
+    return i
+  }
+  const accepted = []
+  const excludedCross = (A, B) => {
+    if (!excludeMap.size) return false
+    const [small, big] = A.ids.size <= B.ids.size ? [A, B] : [B, A]
+    for (const id of small.ids) {
+      const ex = excludeMap.get(id)
+      if (!ex) continue
+      for (const other of ex) if (big.ids.has(other)) return true
+    }
+    return false
+  }
+  const tryMerge = (edge) => {
+    const ra = find(edge.a)
+    const rb = find(edge.b)
+    if (ra === rb) return
+    const A = comps[ra]
+    const B = comps[rb]
+    if (excludedCross(A, B)) return
+    // Hard name conflicts across the whole merged cluster.
+    for (const sa of A.names.values()) {
+      for (const sb of B.names.values()) {
+        if (relate(sa, sb).level === 'different') return
+      }
+    }
+    // Conflicting personal emails: two people who each have a different
+    // personal mailbox are not one contact. A truncated/OCR or cross-script
+    // match on a private phone may bridge two personal addresses of one person.
+    if (A.conflictEmails.size && B.conflictEmails.size) {
+      let overlap = false
+      for (const e of A.conflictEmails) if (B.conflictEmails.has(e)) overlap = true
+      if (!overlap) {
+        const bridging =
+          edge.kind === 'phone' &&
+          !edge.phoneShared &&
+          !edge.missingName &&
+          ['fuzzy', 'alias', 'prefix'].includes(edge.rel.kind)
+        if (!bridging) return
+      }
+    }
+    // Titles only guard phone / shared-mailbox links; the same personal email
+    // still merges across a promotion or a job change.
+    if (edge.kind === 'phone' || edge.kind === 'role-email') {
+      for (const ta of A.titles.values()) {
+        for (const tb of B.titles.values()) if (titleConflict(ta, tb)) return
+      }
+    }
+    if (edge.kind === 'phone' && (edge.phoneShared || edge.missingName)) {
+      for (const ca of A.companies.values()) {
+        for (const cb of B.companies.values()) if (companyConflict(ca, cb)) return
+      }
+    }
+    // Union by size so state updates stay near linear.
+    const [keep, drop] = A.members.length >= B.members.length ? [A, B] : [B, A]
+    parent[drop.root] = keep.root
+    for (const i of drop.members) keep.members.push(i)
+    for (const id of drop.ids) keep.ids.add(id)
+    for (const [k, v] of drop.names) keep.names.set(k, v)
+    for (const e of drop.conflictEmails) keep.conflictEmails.add(e)
+    for (const [k, v] of drop.titles) keep.titles.set(k, v)
+    for (const [k, v] of drop.companies) keep.companies.set(k, v)
+    keep.root = keep.root // keep root index stable
+    accepted.push(edge)
+  }
+  edges.sort((x, y) => y.score - x.score || x.a - y.a || x.b - y.b)
+  for (const edge of edges) tryMerge(edge)
+
+  // ---- rebuild groups with fields, evidence and reasons ---------------------
+  const clusters = new Map()
+  for (const c of info) {
+    const root = find(c.index)
+    let arr = clusters.get(root)
+    if (!arr) clusters.set(root, (arr = []))
+    arr.push(c.index)
+  }
+  const ordered = [...clusters.values()].sort((a, b) => Math.min(...a) - Math.min(...b))
+  const edgeByPair = new Map()
+  for (const edge of accepted) {
+    const key = edge.a < edge.b ? edge.a * n + edge.b : edge.b * n + edge.a
+    if (!edgeByPair.has(key)) edgeByPair.set(key, edge)
+  }
+  const idOf = (i) => (info[i].card.id === undefined ? null : info[i].card.id)
+  const kindOrder = { email: 0, 'role-email': 1, phone: 2, qr: 3, name: 4 }
+  return ordered.map((indices) => {
+    const members = indices
+      .map((i) => ({ ...info[i].card, fields: info[i].fields }))
+      .sort((a, b) => (b.edited || b.time) - (a.edited || a.time))
     const fields = {}
     for (const k of Object.keys(labels)) {
       const values = members.map((c) => c.fields[k]).filter(Boolean)
@@ -1143,8 +2034,86 @@ export function groups(cards, region) {
       else if (['phone', 'email', 'website'].includes(k)) fields[k] = unique(values.flatMap(split))
       else fields[k] = values[0] || ''
     }
+    // Evidence is derived from the members' own values plus the links that
+    // actually merged the group, so it stays explainable and order-stable.
+    const memberOrder = new Map(members.map((m, k) => [m.id, k]))
+    const groupIndexSet = new Set(indices)
+    const idsFor = (list) =>
+      list
+        .filter((i) => groupIndexSet.has(i))
+        .sort((a, b) => (memberOrder.get(info[a].card.id) ?? 0) - (memberOrder.get(info[b].card.id) ?? 0))
+        .map(idOf)
+    const evidence = []
+    const emailMap = new Map()
+    for (const i of indices) for (const e of info[i].emails) (emailMap.get(e) || emailMap.set(e, []).get(e)).push(i)
+    const emails = [...emailMap.keys()].sort((a, b) => (isRole(a) ? 1 : 0) - (isRole(b) ? 1 : 0) || a.localeCompare(b))
+    for (const e of emails) {
+      const arr = emailMap.get(e)
+      if (arr.length < 2) continue
+      if (isRole(e)) evidence.push({ kind: 'role-email', value: e, members: idsFor(arr), shared: true })
+      else evidence.push({ kind: 'email', value: e, members: idsFor(arr), shared: sharedEmails.has(e) })
+    }
+    const phoneMap = new Map()
+    for (const i of indices) for (const p of info[i].phones) (phoneMap.get(p) || phoneMap.set(p, []).get(p)).push(i)
+    for (const p of [...phoneMap.keys()].sort()) {
+      const arr = phoneMap.get(p)
+      if (arr.length >= 2) evidence.push({ kind: 'phone', value: p, members: idsFor(arr), shared: sharedPhones.has(p) })
+    }
+    const qrMap = new Map()
+    for (const i of indices) {
+      if (!info[i].qrEligible) continue
+      for (const payload of info[i].qrPayloads) (qrMap.get(payload) || qrMap.set(payload, []).get(payload)).push(i)
+    }
+    for (const payload of [...qrMap.keys()].sort()) {
+      const arr = qrMap.get(payload)
+      if (arr.length >= 2) evidence.push({ kind: 'qr', value: payload, members: idsFor(arr), shared: false })
+    }
+    // Name variants that the union relied on, one entry per merged link.
+    const seenNames = new Set()
+    for (const edge of accepted) {
+      const inA = groupIndexSet.has(edge.a)
+      const inB = groupIndexSet.has(edge.b)
+      if (!(inA && inB)) continue
+      const ca = info[edge.a]
+      const cb = info[edge.b]
+      if (!ca.rawName || !cb.rawName) continue
+      if (edge.rel.level === 'different') continue
+      if (clean(ca.rawName) === clean(cb.rawName)) continue
+      const key = edge.a < edge.b ? `${edge.a}|${edge.b}` : `${edge.b}|${edge.a}`
+      if (seenNames.has(key)) continue
+      seenNames.add(key)
+      evidence.push({
+        kind: 'name',
+        value: `${clean(ca.rawName)} / ${clean(cb.rawName)}`,
+        members: [idOf(edge.a), idOf(edge.b)],
+        shared: false,
+        nameVariant: true,
+      })
+    }
+    evidence.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind])
+    const reasonSet = []
+    const pushReason = (key) => {
+      if (!reasonSet.includes(key)) reasonSet.push(key)
+    }
+    for (const ev of evidence) {
+      if (ev.kind === 'email') {
+        pushReason('email')
+        if (ev.shared) pushReason('shared-email')
+      } else if (ev.kind === 'role-email') pushReason('role-email')
+      else if (ev.kind === 'phone') {
+        pushReason('phone')
+        if (ev.shared) pushReason('shared-phone')
+      } else if (ev.kind === 'qr') pushReason('qr')
+      else if (ev.kind === 'name') pushReason('name-variant')
+    }
     // Keep ID QR payloads in the source only, never in VCF notes or CRM exports.
-    return { members, fields, qr: [...new Set(members.flatMap((c) => (c.identity ? [] : c.qr)))] }
+    return {
+      members,
+      fields,
+      qr: [...new Set(members.flatMap((c) => (c.identity ? [] : c.qr)))],
+      evidence,
+      reasons: reasonSet,
+    }
   })
 }
 

@@ -132,6 +132,55 @@ export async function save(card) {
   await commit(['cards'], (store) => store('cards').put(card, card.id))
   publish({ cards: data.cards.map((c) => (c.id === card.id ? card : c)) })
 }
+
+// "Not the same" in Matching scans: keep the card ids this scan must never be
+// grouped with. Stored on the clicked card; groups() reads both directions and
+// treats a pair as a hard cannot-link. Patch the stored copy so a stale card
+// snapshot cannot drop edits made elsewhere.
+export async function excludeMatches(cardId, otherIds) {
+  const add = [...new Set((otherIds || []).filter((id) => id && id !== cardId))]
+  if (!add.length) return
+  let next
+  await commit(['cards'], (store) => {
+    const cards = store('cards')
+    const op = cards.get(cardId)
+    op.onsuccess = () => {
+      const card = op.result
+      if (!card) return
+      next = { ...card, matchExclude: [...new Set([...(card.matchExclude || []), ...add])] }
+      cards.put(next, cardId)
+    }
+  })
+  if (next) publish({ cards: data.cards.map((c) => (c.id === cardId ? next : c)) })
+}
+
+// Undo "Not the same" for this scan: clear its own exclusions and remove its id
+// from every other card's list, so the pair constraint is gone from both sides.
+export async function allowMatching(cardId) {
+  const updated = new Map()
+  await commit(['cards'], (store) => {
+    const cards = store('cards')
+    const all = cards.getAll()
+    all.onsuccess = () => {
+      for (const card of all.result) {
+        const list = Array.isArray(card.matchExclude) ? card.matchExclude : []
+        if (card.id === cardId) {
+          if (!list.length) continue
+          const { matchExclude: _removed, ...rest } = card
+          cards.put(rest, card.id)
+          updated.set(card.id, rest)
+        } else if (list.includes(cardId)) {
+          const rest = list.filter((id) => id !== cardId)
+          const next = { ...card, matchExclude: rest }
+          if (!rest.length) delete next.matchExclude
+          cards.put(next, card.id)
+          updated.set(card.id, next)
+        }
+      }
+    }
+  })
+  if (updated.size) publish({ cards: data.cards.map((c) => updated.get(c.id) || c) })
+}
 export async function capture(canvas, sid = active().id) {
   const time = Date.now()
   const { blob, thumb } = await photo(canvas)

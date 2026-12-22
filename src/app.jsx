@@ -33,6 +33,7 @@ import { Export } from './Exports.jsx'
 import { useUpdates } from './updates.js'
 import { EmptyArt } from './Artwork.jsx'
 import { groups, qrKind } from './contacts.js'
+import { groupReasonChips, memberReasonChips } from './match-ui.js'
 import * as store from './store.js'
 import './app.css'
 
@@ -91,6 +92,116 @@ function CardRow({ card, open, duplicate }) {
         </>
       )}
     </button>
+  )
+}
+
+function MatchChips({ chips, small = false }) {
+  return chips.map((chip) => (
+    <span
+      key={chip.text}
+      class={`match-chip${small ? ' small' : ''}${chip.weak ? ' weak' : ''}`}
+      title={chip.title || undefined}
+    >
+      {chip.text}
+    </span>
+  ))
+}
+
+// Matching scans: why the scans matched, and a way to split a wrong match.
+// The group is re-derived from live contacts by its anchor card so an exclusion
+// updates the dialog immediately.
+function MatchingScans({ group, contacts, sessions, open, close, report }) {
+  const anchorId = group.members[0]?.id
+  const live = contacts.find((g) => g.members.some((m) => m.id === anchorId))
+  const current = live || group
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const separated = group.members.filter((m) => !current.members.some((c) => c.id === m.id)).length
+  const chips = groupReasonChips(current.evidence, current.reasons)
+  const anchor = current.members[0]
+  async function notSame(member) {
+    if (busy) return
+    setBusy(member.id)
+    setError('')
+    try {
+      await store.excludeMatches(
+        member.id,
+        current.members.filter((c) => c.id !== member.id).map((c) => c.id),
+      )
+      report?.('Marked as a separate contact')
+    } catch {
+      setError('Could not update matching. Check device storage and try again.')
+    }
+    setBusy('')
+  }
+  if (current.members.length < 2) {
+    return (
+      <Dialog title="Matching scans" close={close}>
+        <p>These scans are now separate contacts.</p>
+        {separated > 0 && <p class="match-note">Each scan is now its own contact in Contacts.</p>}
+        {error && <p role="alert">{error}</p>}
+        <div class="actions">
+          <button class="btn primary" onClick={close}>
+            Close
+          </button>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title="Matching scans" close={close}>
+      <p>These scans export as one contact. Edit a source to correct a match.</p>
+      {chips.length > 0 && (
+        <div class="match-reasons" role="group" aria-label="Match reasons">
+          <MatchChips chips={chips} />
+        </div>
+      )}
+      {chips.some((c) => c.weak) && (
+        <p class="match-hint">Labels marked review use shared or similar details. Check the scans before exporting.</p>
+      )}
+      <div class="choices match-list">
+        {current.members.map((c) => {
+          const isAnchor = c.id === anchor?.id
+          const memberChips = isAnchor
+            ? []
+            : memberReasonChips(
+                current.evidence,
+                c.id,
+                current.members.map((m) => m.id),
+              )
+          return (
+            <div key={c.id} class="match-item">
+              <small class="match-session">{sessions.find((s) => s.id === c.sid)?.name || 'Scan'}</small>
+              <CardRow card={c} open={open} />
+              {!isAnchor && (
+                <div class="match-meta">
+                  {memberChips.length > 0 && <MatchChips chips={memberChips} small />}
+                  <button
+                    class="link match-action"
+                    disabled={busy === c.id}
+                    aria-label={`Not the same: ${titleOf(c.fields)}`}
+                    onClick={() => notSame(c)}
+                  >
+                    {busy === c.id ? 'Separating…' : 'Not the same'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {separated > 0 && (
+        <p class="match-note">
+          {separated === 1
+            ? '1 scan was separated into its own contact.'
+            : `${separated} scans were separated into their own contacts.`}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div class="actions">
+        <ExportButton cards={current.members} open={open} text="Export contact" />
+      </div>
+    </Dialog>
   )
 }
 
@@ -528,20 +639,14 @@ function App() {
       )}
       {modal?.export && <Export cards={modal.export} data={data} close={close} />}
       {modal?.group && (
-        <Dialog title="Matching scans" close={close}>
-          <p>These scans export as one contact. Edit a source to correct a match.</p>
-          <div class="choices">
-            {modal.group.members.map((c) => (
-              <div key={c.id}>
-                <small>{sessions.find((s) => s.id === c.sid)?.name}</small>
-                <CardRow card={c} open={open} />
-              </div>
-            ))}
-          </div>
-          <div class="actions">
-            <ExportButton cards={modal.group.members} open={open} text="Export contact" />
-          </div>
-        </Dialog>
+        <MatchingScans
+          group={modal.group}
+          contacts={contacts}
+          sessions={sessions}
+          open={open}
+          close={close}
+          report={report}
+        />
       )}
       {modal?.remove && (
         <Dialog title="Delete session?" close={close}>

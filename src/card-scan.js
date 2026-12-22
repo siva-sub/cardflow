@@ -5,6 +5,7 @@ import * as ort from './ort.wasm.min.mjs'
 import { tensorFor } from './field-boxes.js'
 import { decodeCardMasks } from './card-masks.js'
 import { densePage, locate } from './regions.js'
+import { QUALITY, debugDecision, filterClusters } from './card-quality.js'
 import {
   SCAN,
   dilateMask,
@@ -242,6 +243,16 @@ async function scan(source, options = {}) {
   // masks; a cluster must reach the accept threshold to become a card. Edge
   // clusters carry the edge score (0.8), so a large edge card still passes.
   clusters = clusters.filter((c) => c.score >= confidence)
+  // False-positive screen: drop clear non-card clusters (dark clothing, desk
+  // strips, edge-on stacks, fragments) before they become cards. `options.
+  // quality: false` disables it; `options.qualityModel` (0.99) enables the
+  // optional learned verifier, which is off by default.
+  let quality = null
+  if (options.quality !== false && clusters.length) {
+    const qualityConfig = options.quality && typeof options.quality === 'object' ? options.quality : QUALITY
+    quality = filterClusters(canvasPixels(work), clusters, { views: viewsRun, clusters: clusters.length, modelThreshold: options.qualityModel }, qualityConfig)
+    clusters = quality.clusters
+  }
   const maxCards = live ? config.liveMaxCards : config.maxCards
   const liveOut = live ? liveCards(clusters, { workW, workH, maxCards }) : null
   const { cards, labels } = liveOut ? { cards: liveOut, labels: null } : cardsFromClusters(clusters, { workW, workH, maxCards, masks: true, debug: !!options.debug })
@@ -255,8 +266,9 @@ async function scan(source, options = {}) {
     cards,
     ...(labels ? { labels } : {}),
     dense,
-    stats: { model: modelFile, side: modelSide, confidence, decodeConfidence, views: viewsRun, rawCards, rejected, rejects: rejects.length, proposals: proposals.length, clusters: clusters.length, ms: Math.round(now() - started) },
+    stats: { model: modelFile, side: modelSide, confidence, decodeConfidence, views: viewsRun, rawCards, rejected, rejects: rejects.length, proposals: proposals.length, clusters: clusters.length, quality: quality ? quality.dropped.length : 0, qualityMs: quality?.ms ?? 0, ms: Math.round(now() - started) },
   }
+  if (options.debug && quality) result.qualityDebug = quality.decisions.map((d, i) => debugDecision(d, i))
   if (options.debug) result.edgeQuads = edgeQuads
   if (options.debug) result.clustersDebug = clusters.map((c) => ({ score: Math.round(c.score * 1000) / 1000, area: c.area, bbox: [c.bbox.x, c.bbox.y, c.bbox.w, c.bbox.h], edgeCode: c.edgeOnly, members: c.members.map((m) => ({ score: Math.round(m.score * 1000) / 1000, view: m.viewId, prep: m.prep, area: m.area, detail: Math.round(m.detail), bbox: [m.mask.x, m.mask.y, m.mask.w, m.mask.h] })) }))
   if (options.debug) result.proposals = proposals.map((p) => ({ score: Math.round(p.score * 1000) / 1000, prep: p.prep, view: p.viewId, bbox: [p.mask.x, p.mask.y, p.mask.w, p.mask.h], area: p.area, edge: p.edge, comp: largestComponent(p.mask).size }))

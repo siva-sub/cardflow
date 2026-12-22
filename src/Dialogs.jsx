@@ -317,7 +317,30 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
   const [side, selectSide] = useState('front')
   const source = card[side] || card
   const [picking, pick] = useState(false)
-  const draft = () => withEdits(card, fields, store.snapshot().settings.region)
+  // "Not the same" exclusions live on the card; keep a local copy so the undo
+  // below and a later Save agree on the current list.
+  const [exclude, setExclude] = useState(() => (Array.isArray(card.matchExclude) ? card.matchExclude : []))
+  const [allowing, setAllowing] = useState(false)
+  const withExclude = (next) => {
+    if (exclude.length) return { ...next, matchExclude: exclude }
+    if (!next.matchExclude?.length) return next
+    const { matchExclude: _removed, ...rest } = next
+    return rest
+  }
+  const draft = () => withExclude(withEdits(card, fields, store.snapshot().settings.region))
+  async function allowMatching() {
+    if (allowing) return
+    setAllowing(true)
+    try {
+      await store.allowMatching(card.id)
+      setExclude([])
+      report?.('Matching allowed again')
+    } catch {
+      report?.('Could not update matching. Try again.')
+    } finally {
+      setAllowing(false)
+    }
+  }
   const printed =
     card.back?.identity && !card.front.identity
       ? storedName(card.back.raw)
@@ -479,6 +502,18 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
           )}
         </div>
         <div class="fields">
+          {exclude.length > 0 && (
+            <div class="notice match-note">
+              <Info />
+              <div>
+                <strong>Kept separate from matching scans</strong>
+                <p>This scan will not be grouped with the scans you marked as not the same.</p>
+                <button class="link" disabled={allowing} onClick={allowMatching}>
+                  {allowing ? 'Updating…' : 'Allow matching again'}
+                </button>
+              </div>
+            </div>
+          )}
           {(card.identity || printed.identity) && (
             <div class="notice">
               <ShieldCheck size={19} />

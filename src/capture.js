@@ -17,6 +17,7 @@ export function fit(image, max = 2350) {
 
 const pixels = (c) =>
   c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height)
+
 export function rectify(image, corners, automatic = false) {
   const options = { maxSide: 2100 }
   // Sample tiny print directly from the source before JPEG encoding. Enlarging
@@ -299,6 +300,21 @@ export class CaptureGate {
   constructor(tolerance = 56) {
     this.tolerance = tolerance
   }
+  // A large close-up card sweeps across the frame under a hand swipe: its
+  // corners move further and its rectified signature shifts more between
+  // ticks than a small card on a table. Small/medium cards keep the original
+  // limits; only cards larger than ~350 px (longest edge in detect pixels)
+  // get a size-aware corner grace, drift bar and candidate window. A held
+  // large card still hits the `last` check (diff < 0.5) and does not recapture;
+  // this only lets a moving close-up form a candidate.
+  limits(diag = 0) {
+    const big = Math.max(0, Math.min(1, (diag - 350) / 350))
+    return {
+      tolerance: Math.max(this.tolerance, 0.3 * diag),
+      drift: 0.62 + 0.2 * big,
+      window: 1100 + 700 * big,
+    }
+  }
   step(sample, now) {
     if (!sample) {
       // A hand-held card can drop out of one detection while the next scan is
@@ -315,14 +331,15 @@ export class CaptureGate {
       return 'next'
     }
     const start = this.candidate
+    const { tolerance, drift, window } = this.limits(sample.diag)
     // The fingerprint is rectified to the card, so the same hand-held card keeps
     // its signature while the hand drifts. Corners may move within the
     // tolerance; a different card changes the signature and restarts the gate.
     const moved =
       !start ||
-      now - start.now > 1100 ||
-      difference(start.signature, signature) > 0.62 ||
-      corners.some((p, i) => Math.hypot(p.x - start.corners[i].x, p.y - start.corners[i].y) > this.tolerance)
+      now - start.now > window ||
+      difference(start.signature, signature) > drift ||
+      corners.some((p, i) => Math.hypot(p.x - start.corners[i].x, p.y - start.corners[i].y) > tolerance)
     if (moved) {
       this.candidate = { signature, corners, now, seen: now, frames: 1 }
       return 'steady'
@@ -339,7 +356,72 @@ export class CaptureGate {
   }
 }
 
-const SAVED_MS = 1400
+// Saved-capture memory for duplicate suppression. A card is only matched when
+// BOTH the strict rectified-edge signature bar AND the size-aware position
+// grace hold, so a genuinely different card at a similar spot is not
+// suppressed. Real live-replay measurements showed the same moved/rotated card
+// can differ by ~1.0-1.5 in this signature (as much as a different card), so a
+// signature-only moved window is deliberately NOT used: it suppressed real
+// cards in the 151307-e2 / 153156 replays without reliably matching moved
+// duplicates. Longer strict memory also has to stay short because a matched
+// new track suppresses the gate that would capture the next card.
+export const HISTORY = {
+  savedMs: 1400,
+  strictDiff: 0.3,
+  max: 128,
+}
+
+// Position grace grows with the smaller card: a small card can move further
+// than a close-up without becoming a different capture.
+export function positionGrace(diag, other) {
+  return Math.max(36, 0.55 * Math.min(diag, other))
+}
+
+// Find a previously captured card matching this signature and position.
+export function historyMatch(saved, signature, x, y, diag) {
+  if (!signature) return null
+  for (const s of saved) {
+    if (!s.signature) continue
+    if (
+      difference(s.signature, signature) < HISTORY.strictDiff &&
+      Math.hypot(s.x - x, s.y - y) <= positionGrace(diag, s.diag)
+    )
+      return s
+  }
+  return null
+}
+
+// Drop remembered captures that are old enough to try again. Scan-only entries
+// are pruned by the next capture scan instead (see pruneScanOnly).
+export function pruneSaved(saved, now) {
+  return saved.filter((s) => s.scanOnly || now - s.seen < HISTORY.savedMs)
+}
+
+// Keep scan-only evidence while the capture scan still sees the card; once the
+// card is gone from a scan it can be captured again.
+export function pruneScanOnly(saved, scanned) {
+  if (!scanned.length) return saved
+  return saved.filter(
+    (s) =>
+      !s.scanOnly ||
+      scanned.some(
+        (c) =>
+          c.signature &&
+          difference(s.signature, c.signature) < HISTORY.strictDiff &&
+          Math.hypot(s.x - c.cx, s.y - c.cy) <= positionGrace(c.diag, s.diag),
+      ),
+  )
+}
+
+// Claim a clean scan card for one ready track. Two ready tracks can resolve to
+// the same scan card; without this the same crop was saved twice as two rows.
+// The scan card is already captured for the first track, so skipping the
+// second claim removes a duplicate and never drops a distinct scan card.
+export function claimCard(used, card) {
+  if (!card || used.has(card)) return false
+  used.add(card)
+  return true
+}
 
 // Live scanner. Grid modes use fixed cells; Auto and PairScan use the card
 // segmentation worker to bound every visible card, including overlaps.
@@ -370,14 +452,6 @@ export function monitor(video, capture, update, layout, single = false) {
     })
   }
 
-  function historyMatch(signature, x, y, diag) {
-    return saved.find(
-      (s) =>
-        difference(s.signature, signature) < 0.3 &&
-        Math.hypot(s.x - x, s.y - y) <= Math.max(36, 0.55 * Math.min(diag, s.diag)),
-    )
-  }
-
   // Match a capture-time card to the card that triggered the gate.
   function matchCard(cards, corners, width, height) {
     const cx = (corners[0].x + corners[2].x) / 2,
@@ -405,7 +479,7 @@ export function monitor(video, capture, update, layout, single = false) {
 
   async function snap(items) {
     const manual = items === undefined
-    if (manual) items = latest.filter((t) => !historyMatch(t.signature, t.x, t.y, t.diag))
+    if (manual) items = latest.filter((t) => !historyMatch(saved, t.signature, t.x, t.y, t.diag))
     if (single && items.length > 1) return
     if (capturing) return
     if (!video.videoWidth || !video.clientWidth) return
@@ -420,9 +494,9 @@ export function monitor(video, capture, update, layout, single = false) {
     // Suppress these cards immediately so later frames do not trigger again.
     for (const item of items) {
       item.gate.last = item.signature
-      if (!historyMatch(item.signature, item.x, item.y, item.diag)) {
+      if (!historyMatch(saved, item.signature, item.x, item.y, item.diag)) {
         saved.push({ signature: item.signature, x: item.x, y: item.y, diag: item.diag, seen: performance.now() })
-        if (saved.length > 128) saved.shift()
+        if (saved.length > HISTORY.max) saved.shift()
       }
     }
     // One scan at capture time provides cleaned masks, so overlapped cards are
@@ -515,17 +589,7 @@ export function monitor(video, capture, update, layout, single = false) {
       })
     // Scan-only history entries stay suppressed while the capture scan still
     // sees the card; once it is gone they can be captured again.
-    if (scanned.length)
-      saved = saved.filter(
-        (s) =>
-          !s.scanOnly ||
-          scanned.some(
-            (c) =>
-              c.signature &&
-              difference(s.signature, c.signature) < 0.3 &&
-              Math.hypot(s.x - c.cx, s.y - c.cy) <= Math.max(36, 0.55 * Math.min(c.diag, s.diag)),
-          ),
-      )
+    saved = pruneScanOnly(saved, scanned)
     let full = null
     const used = new Set()
     for (const item of items) {
@@ -537,7 +601,9 @@ export function monitor(video, capture, update, layout, single = false) {
       if (mask && resultCards.length) {
         const card = matchCard(resultCards, corners, big.width, big.height)
         if (card) {
-          used.add(card)
+          // Two ready tracks can resolve to the same clean scan card. Saving it
+          // twice wrote the same crop as two rows; one capture is enough.
+          if (!claimCard(used, card)) continue
           try {
             crop = cropDetectedCard(big, mask, card)
           } catch {
@@ -556,7 +622,7 @@ export function monitor(video, capture, update, layout, single = false) {
     if (mask && !single && !layout) {
       for (const c of scanned) {
         if (used.has(c.card) || !c.signature) continue
-        const history = historyMatch(c.signature, c.cx, c.cy, c.diag)
+        const history = historyMatch(saved, c.signature, c.cx, c.cy, c.diag)
         if (history) {
           history.seen = performance.now()
           history.x = c.cx
@@ -578,7 +644,7 @@ export function monitor(video, capture, update, layout, single = false) {
           crop = rectify(full, corners, true)
         }
         saved.push({ signature: c.signature, x: c.cx, y: c.cy, diag: c.diag, seen: performance.now(), scanOnly: true })
-        if (saved.length > 128) saved.shift()
+        if (saved.length > HISTORY.max) saved.shift()
         capture(crop)
       }
     }
@@ -595,7 +661,7 @@ export function monitor(video, capture, update, layout, single = false) {
     const W = image.width,
       H = image.height,
       long = Math.max(W, H)
-    saved = saved.filter((s) => s.scanOnly || now - s.seen < SAVED_MS)
+    saved = pruneSaved(saved, now)
     const free = new Set(tracks)
     latest = []
     for (const item of items) {
@@ -610,7 +676,7 @@ export function monitor(video, capture, update, layout, single = false) {
       )
       // A card that was already captured stays suppressed until it leaves the
       // scene for a while, even if its outline flickers or it shifts slightly.
-      const history = historyMatch(signature, cx, cy, diag)
+      const history = historyMatch(saved, signature, cx, cy, diag)
       if (history) {
         history.seen = now
         history.x = cx

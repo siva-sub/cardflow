@@ -203,6 +203,76 @@ The synthetic camera-replay test passes on the final build: p50 179 ms, p95 282 
 
 The app now supports 320, 384 and 512 segmentation inputs, separate still/live/capture/fallback models, and two-stage confidence. Both `cards.onnx` (e12 384) and `cards-512.onnx` (e12-at-512) are cached offline. Unit tests cover model-size resolution, confidence helpers and the new parser cases. The final build passes 86 unit tests and the full browser battery: regions, orientation, outputs, languages, browser, sides, visual, overlap, multi-card, camera-replay, photo-export, photos, deployment and real-fields.
 
+## 1.9.1: false-positive screen, matching at scale and pile capture
+
+This follow-up asks two questions from the 1.9.0 results: what happens to false-positive masks when more hard-negative and true-card data are added, and how duplicate matching behaves as a library grows. The research review is [section 11](docs/CARD-TRAINING-RESEARCH.md#11-next-look-false-positive-filtering-and-scalable-duplicateentity-resolution) (503 lines, 156 sources).
+
+### False-positive screen
+
+A post-detection screen now runs over each scan's clusters (still, capture and live) using image and mask features computed in the worker. It is backed by training-only data: 30 training photos, 4 verified dense 151307 frames, 84 card-free backgrounds and 185 hard-negative crops (304 clusters total; 51 true cards, 57 false positives and 5 duplicate fragments in the base set, plus the hard-negative crops). The clean 26-photo holdout was used only for evaluation, not for rule tuning.
+
+On the JS-validated holdout run:
+
+| Metric (26 photos) | Before | After |
+| --- | ---: | ---: |
+| Detection clusters | 54 | 47 |
+| Unmatched false positives | 5 | **0** |
+| Duplicate fragments | 2 | **0** |
+| GT cards covered | 50/56 | 50/56 |
+| Missed GT cards | 6 | 6 |
+
+Per photo: `144822` went from 18 to 14 detections while keeping its 15 covered cards (the extra four were clothing, a patterned garment patch and two fragments); `144634` 9 to 8 (clothing); `144534` 2 to 1 (edge-on stack); `150936` 2 to 1 (tiny border clutter); `144536`, `144655`, `150803` and `150841` stayed at one target card each. On the training-only base, 304 clusters became 280; all 24 dropped clusters were non-cards (23 false positives and one duplicate fragment), with 0 of 51 true cards lost. Hard-negative crops lost 17 false positives with no true-card loss.
+
+The shipped rules are deliberately narrow and explainable:
+
+- **Clothing:** dark, low-edge, low-score region (`dark60`, `edge25`, score).
+- **Stack:** wide, solid, filled, edge-touching strip at moderate score.
+- **Fragment:** tiny, mostly empty, low-score sliver.
+- **Tiny border clutter:** small, low-fill, non-solid patch on the frame edge at weak score.
+- **Patterned garment:** small, low-fill border patch surrounded by a dark ring at weak score.
+- **Unconfirmed fragment:** single-view weak cluster in a busy multi-view scan; disabled in live and low-count scenes so a low-contrast fallback card is never dropped.
+- Edge-fallback rectangles are never screened.
+
+A logistic verifier was trained on the same training-only features but is **not enabled**. At 0.9 it lost true cards; at 0.99 it kept all 51 training true cards and dropped 11/62 training false positives, but on the holdout it only removed one false positive that the rules already removed. The optional verifier (`options.qualityModel`) exists for diagnostics and future labelled data. Rules add 21-92 ms per scan (worst case 18 clusters on `144822`); the feature maps cover the whole 768x1024 work image. A half-resolution or bbox-union map is the next latency improvement.
+
+Limits: the patterned and unconfirmed rules rest on one holdout false positive each and are marked lower-confidence; the screen does not split merged pile masks, and 144822 still misses six heavily occluded cards. No real photo or label is distributed; the private dataset and evaluation are under `.cache/card-training/fp/`.
+
+### Matching with more data
+
+`groups()` was rebuilt around explicit evidence, name relations and conflict-aware union instead of exact-key transitive merging. The old version merged any cards sharing a non-generic mailbox, a short list of role mailboxes, or exact name plus phone; with larger libraries, shared mailboxes and office lines chained unrelated people, while OCR name variants stayed split. The new version:
+
+- uses personal email, expanded role/shared-mailbox detection, phone and QR-only evidence blocks; names alone never merge;
+- detects dynamic shared mailboxes and shared office lines from distinct-name clusters, and blocks clean merges through them;
+- compares names with diacritics, traditional/simplified Chinese, kana, initials, token subsets, OCR truncation/insertion/transposition and CJK/multi-script/localpart aliases, and blocks clearly different names;
+- rejects a merge when cross-cluster names conflict, when cards are excluded, when personal emails conflict (except a private-phone OCR bridge), or when titles or companies conflict on phone/role links;
+- returns `group.evidence` (`email`, `role-email`, `phone`, `qr`, `name`, with `shared` and `nameVariant` flags) and `group.reasons` for the Matching scans dialog;
+- honors `card.matchExclude` as a symmetric hard cannot-link; the dialog's **Not the same** action writes it, Review can clear it with **Allow matching again**, and archives strip internal matching fields.
+
+Pair precision and recall on the private evaluation sets:
+
+| Set | Before | After |
+| --- | --- | --- |
+| 42 real verified sides (precision anchor) | 42 groups, P 100%, 0 false merges | 42 groups, P 100%, 0 false merges |
+| Real sides + rescan/OCR/initial/missing variants (207 cards) | P 100%, R 99.51%, 1 split identity | **P 100%, R 100%** |
+| Synthetic stress set (182 cards, shared mailboxes, office lines, colleagues, OCR, CJK, QR, missing fields) | P 49.12%, R 87.50%, 39 false-merge groups, 7 split identities | **P 100%, R 100%** |
+| 100 cards | P 83.33%, R 81.40% | **P 100%, R 100%** |
+| 500 cards | P 30.97%, R 88.36% | **P 100%, R 100%** |
+| 1000 cards | P 29.14%, R 85.22%, 41.45 ms | **P 100%, R 100%, 74.90 ms** |
+
+The synthetic sets are designed to exercise the failure modes, so 100% is a stress result rather than a population estimate. The real anchors are the 42 verified sides (including the shared office line and the cross-script same-name pair, both kept apart) and the real-side variants. Conservative tradeoffs remain: cross-script same-name cards with no shared evidence stay split; nameless cards on shared lines or role mailboxes stay split; two same-name people with different personal emails never merge through phone or role email; weak nicknames such as Ben/Benedict do not merge through a shared mailbox; a job change that replaces both personal email and phone may stay split. More labelled duplicate pairs are the next evaluation step.
+
+### Pile capture and close-ups
+
+An attempted larger capture-memory change was evaluated and **reverted**. On `151012-pile`, 67 rows contained about 30 unique card sides (28-33 by SIFT/RANSAC plus visual review): the same card recurs 5-9 times across batches. Rectified edge-map signatures do not identify moved or rotated cards: verified same-side pairs had a median L1 difference of 1.22 against 1.24 for different cards, so a moved-signature window either missed or suppressed real cards. The aggressive memory cut the pile to 40 rows but lost about seven real sides, reduced `151307-e2` to 3 rows, and caused recaptures during a long hold. It was not shipped.
+
+What did ship: a duplicate-claim fix (two ready tracks resolving to the same clean scan card save it once), and size-aware capture-gate limits for large close-up cards only (over 350 px): wider corner tolerance, drift up to 0.82 and a longer candidate window, while small/medium cards and the hold check are unchanged. On the final idle replay: `153156` saved 6 rows (five distinct sides plus one extra), `153505` saved 2 rows at 2.5 and 3.5 s (one close-up card; improved from 0-1 under load, and the two scans group as one contact), `151307-e2` saved 11 rows (up from 6 in the 1.9.0 replay, recovering more moving-pile cards), and `151012` saved 46 rows (67 in the baseline replay, 59 in an earlier load-affected run) with about 30 unique card sides, so duplicates remain. `153505` is still sensitive to tick alignment during the hand swipe. Contact-level matching, not capture-level signatures, is the right layer for the pile duplicates; a crop-level identity pass (SIFT/ORB or side/contact matching) is the next dedupe step.
+
+On the final 1.9.1 build the browser upload path (e12-384, decode 0.30, accept 0.35, full plain plus CLAHE) saves: `144822` 14 rows covering 15 cards (one cluster spans two overlapping cards), with 0 unmatched false positives or fragments and 6 cards still missed; `144634` 8 (all target cards, no clothing FP); `144534` 1; `150936` 1; `144536`, `144655` and `150803` 1 each. Upload-to-saved took 1.6-1.9 s per photo. All 116 unit tests and the full browser battery pass on this build: regions, orientation, outputs, languages, browser, matching-ui, sides, visual, overlap, multi-card, camera-replay, photo-export, photos, deployment and real-fields. Synthetic camera replay: p50 221 ms, p95 328 ms, 3.99 analyses per second, first capture 1.19 s, three rows and no recapture over 9.5 s. The matching UI test covers reasons, Not the same, reload persistence, archive stripping, Review undo and the collapse message at 320 px.
+
+### Literature and tests
+
+The review's section 11 recommends, in order: a post-hoc proposal verifier with an FP memory bank; containment-aware fragment/merge consolidation; precision-first entity resolution with evidence weights, vetoes and overrides; capture/batch dedup; an ER evaluation harness and user overrides; risk-controlled calibration; and an active-learning loop. 1.9.1 implements the conservative front of (1), the core of (3) and (5), and a limited part of (4). The learned verifier, memory bank, containment-aware consolidation, risk calibration and larger gold sets remain future work.
+
 ## Historical line classification on the supplied split
 
 A subsequent audit found three byte-identical images present in both the original training and validation sets. The historical numbers below use the supplied split, not an independent holdout. See the [grouped comparison](FIELD-DETECTION.md) for the current experiment.

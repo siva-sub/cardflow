@@ -90,7 +90,7 @@ await site(async (page, url) => {
   assert.equal(archive.contacts.flatMap((c) => c.sources).length, 3)
   assert.doesNotMatch(
     JSON.stringify(archive),
-    /matchExclude|"evidence"|"reasons"|duplicateOf|duplicateState|duplicateScore|duplicateReviewed/,
+    /matchExclude|"evidence"|"reasons"|duplicateOf|duplicateState|duplicateScore|duplicateReviewed|"source"|src:/,
   )
 
   // The separated scan can be allowed to match again from Review.

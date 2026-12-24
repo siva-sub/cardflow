@@ -2078,6 +2078,26 @@ pre {
 .adjust {
   margin: 9px 0;
 }
+.crop-hint,
+.crop-note p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+}
+.crop-note {
+  margin-bottom: 10px;
+}
+.crop-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 9px 0;
+}
+.actions.wrap {
+  flex-wrap: wrap;
+}
 .adjust small, .source .correction {
   color: var(--muted);
   font-size: 12px;

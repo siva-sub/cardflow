@@ -48,8 +48,15 @@ export function PairScan({ card, close, report, goBack, settings }) {
     locked.current = true
     setBusy(true)
     try {
-      const canvas = await read()
+      const found = await read()
+      const canvas = found?.canvas || found
       const shot = await photo(canvas)
+      // Keep the original frame/photo and the region used for each side so the
+      // pair can be re-cropped from the full image later.
+      if (found?.source) {
+        shot.source = found.source
+        shot.quad = found.quad
+      }
       if (nextSide.current === 'front') {
         setFront(shot)
         nextSide.current = 'back'
@@ -96,7 +103,7 @@ export function PairScan({ card, close, report, goBack, settings }) {
       setLive(true)
       const scanner = monitor(
         video.current,
-        (canvas) => take(() => canvas),
+        (item) => take(() => item),
         (status, points) => {
           setOutline(points)
           setHint(

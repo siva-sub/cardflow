@@ -169,7 +169,7 @@ await site(async (page, url) => {
   assert.equal(ameliaSources.sources.length, 3)
   assert.doesNotMatch(
     JSON.stringify(out),
-    /duplicateOf|duplicateState|duplicateScore|duplicateReviewed/,
+    /duplicateOf|duplicateState|duplicateScore|duplicateReviewed|"source"|src:/,
   )
 
   // Review the second copy and keep it as a separate scan.

@@ -311,6 +311,51 @@ await site(async (page, url) => {
     return out
   })
   assert.equal(saved.length, 3, 'expected three saved card images')
+  // Every camera card keeps its original frame; the two overlapping cards from
+  // the first frame share one source, and the swapped-in card has its own.
+  const frameSources = await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => {
+      const r = indexedDB.open('cardflow:/cards/')
+      r.onsuccess = () => res(r.result)
+      r.onerror = () => rej(r.error)
+    })
+    const getAll = (name) =>
+      new Promise((res, rej) => {
+        const r = db.transaction(name).objectStore(name).getAll()
+        r.onsuccess = () => res(r.result)
+        r.onerror = () => rej(r.error)
+      })
+    const imageKeys = await new Promise((res, rej) => {
+      const r = db.transaction('images').objectStore('images').getAllKeys()
+      r.onsuccess = () => res(r.result)
+      r.onerror = () => rej(r.error)
+    })
+    const cards = await getAll('cards')
+    db.close()
+    return {
+      cards: cards.map((c) => ({ id: c.id, source: c.source || null })),
+      imageKeys,
+    }
+  })
+  assert.equal(frameSources.cards.length, 3)
+  for (const c of frameSources.cards) {
+    assert.ok(c.source?.id, 'camera card keeps its original frame source')
+    assert.equal(c.source.quad.length, 4, 'frame quad is TL,TR,BR,BL')
+    assert.equal(c.source.turns, 0)
+    assert.ok(frameSources.imageKeys.includes(`src:${c.source.id}`), 'frame stored under src:')
+  }
+  const perSource = new Map()
+  for (const c of frameSources.cards) perSource.set(c.source.id, (perSource.get(c.source.id) || 0) + 1)
+  assert.deepEqual(
+    [...perSource.values()].sort(),
+    [1, 2],
+    'first-frame source shared by two cards; swapped frame has its own source',
+  )
+  assert.equal(
+    frameSources.imageKeys.filter((k) => k.startsWith('src:')).length,
+    2,
+    'one shared source and one swap source are written',
+  )
   const redCard = saved.find((s) => s.red > 0.12)
   const blueCard = saved.find((s) => s.blue > 0.12)
   const greenCard = saved.find((s) => s.green > 0.12)

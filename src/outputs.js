@@ -102,11 +102,12 @@ export async function archive(list, sessions, imageFor) {
       duplicateScore: _duplicateScore,
       duplicateState: _duplicateState,
       duplicateReviewed: _duplicateReviewed,
+      source: _source,
       ...card
     } of members) {
       if (card.back) {
-        const { thumb: frontThumb, ...front } = card.front
-        const { thumb: backThumb, ...back } = card.back
+        const { thumb: frontThumb, source: frontSource, ...front } = card.front
+        const { thumb: backThumb, source: backSource, ...back } = card.back
         card.front = front
         card.back = { ...back, image: await readURL(await imageFor(sideKey(id, 'back'))) }
       }

@@ -107,42 +107,42 @@ test('recoverAltName joins an adjacent lowercase continuation box only', () => {
 })
 
 test('fieldConfidence follows the OCR lines that carry the value', () => {
-  const lines = [line('14 North Cangl Street #01-02', 0.93), line('Singapore 000826', 0.95), line('Other line', 0.4)]
-  assert.ok(Math.abs(fieldConfidence('14 North Cangl Street #01-02, Singapore 000826', lines) - 0.94) < 1e-9)
+  const lines = [line('14 North Marbel Street #01-02', 0.93), line('Singapore 000826', 0.95), line('Other line', 0.4)]
+  assert.ok(Math.abs(fieldConfidence('14 North Marbel Street #01-02, Singapore 000826', lines) - 0.94) < 1e-9)
   assert.equal(fieldConfidence('unrelated', lines), 0)
 })
 
-test('merge fixes wrong address (Canal/Offshore) and near-duplicate notes; keeps primary otherwise', () => {
+test('merge fixes wrong address (street/city words) and near-duplicate notes; keeps primary otherwise', () => {
   const primary = fields({
     name: 'Kiran Prasad',
     company: 'Example Pte Ltd',
     email: 'kiranprasad@gmail.com',
     website: 'https://www.nightowl.example',
-    address: '14 North Cangl Street #01-02 Mezzanine, Ihe Oftshore Singapore 000826',
+    address: '14 North Marbel Street #01-02 Mezzanine, Ihe Riverside Singapore 000826',
     notes: 'The Lantern Room by Night Owl',
   })
   const altV6 = {
     ...primary,
-    address: '14 North Canal Street #01-02 Mezzanine, The Offshore Singapore 000826',
+    address: '14 North Marble Street #01-02 Mezzanine, The Riverside Singapore 000826',
     notes: 'The Lantern Room by Night Owl',
   }
   const altNeg = {
     ...primary,
-    address: '14 North Canal Street #01-02 Mezzanine, The Ofishore Singapore 000826',
+    address: '14 North Marble Street #01-02 Mezzanine, The Ofishore Singapore 000826',
     notes: 'The Lantern Room by Night Owl',
   }
   const merged = mergeAlternateFields({
     primary,
-    primaryLines: [line('14 North Cangl Street #01-02 Mezzanine', 0.93), line('Ihe Oftshore Singapore 000826', 0.95)],
+    primaryLines: [line('14 North Marbel Street #01-02 Mezzanine', 0.93), line('Ihe Riverside Singapore 000826', 0.95)],
     alternates: [
       {
         kind: 'neg',
-        lines: [line('14 North Canal Street #01-02 Mezzanine', 0.995), line('The Ofishore Singapore 000826', 0.995)],
+        lines: [line('14 North Marble Street #01-02 Mezzanine', 0.995), line('The Ofishore Singapore 000826', 0.995)],
         fields: altNeg,
       },
       {
         kind: 'v6s-all',
-        lines: [line('The Offshore Singapore 000826', 0.99), line('14 North Canal Street #01-02 Mezzanine', 0.99)],
+        lines: [line('The Riverside Singapore 000826', 0.99), line('14 North Marble Street #01-02 Mezzanine', 0.99)],
         fields: altV6,
       },
     ],
@@ -331,7 +331,7 @@ test('repairEmailDomain repairs one-glyph domains only with unanimous readings a
 
 test('logoish recognises symbol/garble logos but keeps real short or symbol-prefixed names', () => {
   assert.equal(logoish('>VEGA'), true)
-  assert.equal(logoish('BISHnovation'), true)
+  assert.equal(logoish('VEGAnnovation'), true)
   assert.equal(logoish('VEGA Innovation Hub'), false)
   assert.equal(logoish('→Quest'), false)
   assert.equal(logoish('M&G Investments'), false)

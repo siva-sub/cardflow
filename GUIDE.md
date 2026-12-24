@@ -31,7 +31,7 @@ Use images your browser can open, not PDFs.
 2. Tap **Start camera** once, allow access, and leave **Auto capture** on. Hold the phone still long enough for the green outline (a couple of consistent frames). On a dense pile, give the model a moment; it captures every card it can separate in one pass. Change cards when **Saved** appears. The OCR queue continues separately and resumes after reload. A screen wake lock is requested if available. Switching apps or tabs stops the camera. Keep the card inside the visible viewfinder: the preview crops the camera stream to its shape.
 3. Leave a gap between cards and look for **one green outline per card**. In **Auto detect**, overlapping cards are outlined separately when the scanner can see their edges and are saved as separate contacts; **Layout → Overlap** reviews each crop first. For a tight arrangement, tap **Layout** and choose **Side by side**, **Stacked**, or **Four cards**. **One card** uses the whole frame. In **Custom grid**, use + and − to match the preview to the sheet, then apply it. A grid cuts the entire image into equal cells, so keep one card in each cell and unrelated text outside. Choose **Auto detect** again for loose cards.
 4. The fallback shutter captures detected regions, or the entire visible frame if none is found in Auto layout. If two cards have almost identical artwork, briefly remove the first before presenting the second. Avoid glare, motion blur, low contrast and very small print. Fast continuous motion is not a substitute for a readable frame.
-5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** allows four-corner touch adjustment, rotation and re-reading. The corrected crop replaces the old one. Save any edits first. Cropped-out pixels cannot be restored. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
+5. Tap a scan to compare details against the stored crop, OCR text and decoded QR data. **Crop & rotate** adjusts the four corners, rotation and re-reading. For scans made by this version it shows the full original photo or camera frame with the current card region marked, so corners can be dragged outward to recover a clipped edge or missed print; **Whole photo** selects the full frame. Older scans show the saved crop and can load the original photo once. The corrected crop replaces the old one; saved field edits are kept. A planar perspective transform corrects a flat card at an angle, not a bent sheet or lens distortion. QR links are never automatically followed.
 
 ## Check a batch
 
@@ -49,7 +49,7 @@ The lists are saved per session, even offline. Each side of a paired scan shares
 
 Choose **Layout → Overlap** when you want to review each crop before saving. Add photos or tap the shutter; the scanner shows one crop per detected card and waits for you to confirm. Tap a crop to include it. Nothing is selected by default. Only the selected crops go to OCR and QR reading when you tap **Save**. For a batch of photos, you can skip a photo or close the review to cancel the rest. Earlier saves stay in your session.
 
-The scanner stores each selected crop, not the whole photo. White areas can be parts of the card that were covered. If a name, number or QR code is hidden, move the cards apart and scan again. Switch back to **Layout → Auto detect** for hands-free capture.
+The scanner keeps each selected crop and, for scans made by this version, the fitted original photo or camera frame for later recropping. The original frame is never exported and is deleted with the last scan that uses it. White areas can be parts of the card that were covered. If a name, number or QR code is hidden, move the cards apart and scan again. Switch back to **Layout → Auto detect** for hands-free capture.
 
 ## Two-sided cards
 
@@ -65,13 +65,13 @@ When an identity card is recognized, Cardflow looks for a printed name label ins
 
 ## Visual field detection
 
-When a business card is incomplete, Cardflow can use a small layout model to help separate the name, company and job title. It runs after capture, offline. To skip this extra work, turn off **Settings → Visual field detection**. To try the new extraction on a saved card, open **Original OCR text → Reread with current settings**. Manual edits stay in place.
+When a business card is incomplete, Cardflow can use a small layout model to help separate the name, company and job title. It runs after capture, offline. To skip this extra work, turn off **Settings → Visual field detection**. To try the new extraction on a saved card, choose **Redo OCR** in Review. Automatic fields are refreshed and manual edits stay in place; if there are manual edits you can choose **Keep edits** or **Replace all fields**.
 
 The scan archive can include a `regions` array for each side that ran the detector. Each prediction has `field`, `confidence` and a pixel rectangle (`x`, `y`, `w`, `h`) relative to the corrected image. Predictions are suggestions, not verified contact fields.
 
 ## Languages
 
-**Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese, Japanese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Japanese + Latin**, **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Reread with current settings** there after changing a setting; saved edits are kept. Script recognition does not translate names or set a phone country.
+**Settings → Printed text → Auto** checks lines for Latin text, Simplified Chinese, Japanese and Korean without requiring a language selection. A card can contain multiple scripts. Choose **Japanese + Latin**, **Korean + Latin** or **Chinese + Latin** to limit the extra reader, or **Latin only** for the fastest option. Review → Original OCR text shows which scripts were found. Use **Redo OCR** after changing a setting; saved edits are kept, or choose **Replace all fields** in the prompt. Script recognition does not translate names or set a phone country.
 
 Traditional Chinese characters have limited coverage. Japanese is read for horizontal print; other writing systems, vertical typesetting, complex logos and handwriting are not supported reliably. A QR code may carry other scripts. Always check names and contact details against the image.
 
@@ -101,6 +101,23 @@ Use the pencil to name a batch and **New session** to start the next one. Sessio
 Export one scan from Review, the current batch, a past session, a matching group, or the contact search results. Clicking the review image downloads the JPEG. Exports contain personal information; handle them accordingly. Data is local to the browser profile, not end-to-end encrypted or synced. Clearing site data, uninstalling or browser eviction may remove it. Export important contacts regularly.
 
 For new scans the JSON source includes `lines` with `text`, OCR `confidence` and a rectangle (`x`, `y`, `w`, `h`) in pixels from the top left of the corrected image. A pair keeps its front JPEG in `image`, back JPEG in `back.image`, and side-specific lines and codes in `front` and `back`. A scan log row has separate columns for front and back OCR.
+
+## Redo OCR and crop from the original
+
+**Redo OCR** is a visible button in Review beside **Crop & rotate**, for the front and the back. It runs recognition again on the current image for that side without changing the crop or image. The row shows **Reading card…** while it works and refreshes the automatic fields, raw text and QR data when it finishes. It also works on a failed or empty scan.
+
+If the scan has manual field edits, **Redo OCR** asks what to do:
+
+- **Keep edits** refreshes the automatic fields and keeps the fields you edited.
+- **Replace all fields** discards the manual edits and uses the fresh read.
+
+Cancel leaves the scan untouched. Duplicate and matching decisions made in Review are kept.
+
+**Crop & rotate** uses the full original photo or camera frame when it was retained, not the already-cropped card. The current card region is shown as a four-corner outline. Drag the dots onto the card edges; move them outward to recover a clipped edge or print outside the automatic crop. **Whole photo** selects the full frame, **Reset** returns to the previous crop region and rotation, and **Rotate** turns the result. **Apply & reread** straightens the selected region, replaces the card image, stores the new region for the next crop edit, and reads text and QR codes again. Saved field edits are kept.
+
+Scans saved before 1.12 have no stored original. Their crop editor shows the saved crop with a note and **Choose original photo**; pick the original file once to edit from the full photo. The original is stored only when you choose **Apply & reread**. **Cancel** stores nothing.
+
+Original photos and camera frames stay on this device. They are shared by cards from the same photo or frame, are not included in any export or archive, and are deleted with the last scan that uses them. Typical size is 0.4 to 1.4 MB per source. Deleting a scan or its session removes crops and any original no longer referenced.
 
 ## Select and delete several scans
 
@@ -141,7 +158,7 @@ node tests/deployment.js https://app.cardflow.work/  # test the public site
 
 The deployment check uses a fresh Chromium profile and fictional contacts. It verifies the manifest and offline cache, disconnects the browser, scans the sample and two cards on a printed page, exports a JSON archive and checks the saved contacts after reload. Supply your own Pages URL with its trailing slash to test a fork.
 
-Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 55 MB uncompressed, primarily the ONNX Runtime binary, card readers and segmentation models. The false-positive screen is a small rule and feature module; its optional logistic verifier is bundled as JSON and disabled by default. The visual duplicate check is a few KB of JavaScript; it runs only on recent same-session captures and adds about 15 ms per crop while the queue is idle. A hard card can take roughly 13 to 18 seconds for the second OCR read on a loaded machine; normal cards pay only a sub-millisecond trigger check. Multi-select keeps only a small set of ticked ids in memory and uses no storage. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The Chinese, Japanese and Korean readers add about 9.2 MB plus their dictionaries; the PP-OCRv6 small fallback adds 21.2 MB and is initialized only when a low-confidence card triggers it; the two segmentation exports (384 still and 512 capture/live fallback) add about 6.2 MB. Model files, QR runtime, icons and font are all packaged locally.
+Use a recent browser with IndexedDB, module workers, WebAssembly SIMD, OffscreenCanvas 2D, and createImageBitmap. The production service worker versions its cache from file contents. It activates only after every file passes the new build’s SHA-256 check. The site is about 55 MB uncompressed, primarily the ONNX Runtime binary, card readers and segmentation models. The false-positive screen is a small rule and feature module; its optional logistic verifier is bundled as JSON and disabled by default. The visual duplicate check is a few KB of JavaScript; it runs only on recent same-session captures and adds about 15 ms per crop while the queue is idle. A hard card can take roughly 13 to 18 seconds for the second OCR read on a loaded machine; normal cards pay only a sub-millisecond trigger check. Multi-select keeps only a small set of ticked ids in memory and uses no storage. Retained originals add roughly 0.4 to 1.4 MB per source photo or camera frame to local browser storage (shared by cards from that source); they are never exported and are removed with the last scan that uses them. The three Indra model files total **472,800 bytes**, plus 20,799 bytes of metadata. The Chinese, Japanese and Korean readers add about 9.2 MB plus their dictionaries; the PP-OCRv6 small fallback adds 21.2 MB and is initialized only when a low-confidence card triggers it; the two segmentation exports (384 still and 512 capture/live fallback) add about 6.2 MB. Model files, QR runtime, icons and font are all packaged locally.
 
 ## Model & validation
 

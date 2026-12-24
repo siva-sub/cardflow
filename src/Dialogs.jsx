@@ -16,7 +16,7 @@ import {
 import { Crop } from './Crop.jsx'
 import { PickText } from './PickText.jsx'
 import { QRSource } from './QRSource.jsx'
-import { labels, scriptNames } from './contacts.js'
+import { labels, scriptNames, normalize } from './contacts.js'
 import { withEdits, sideKey } from './sides.js'
 import { storedName } from './printedName.js'
 import * as store from './store.js'
@@ -382,6 +382,8 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
     ? original.fields?.name || storedName(original.raw || '').name || ''
     : ''
   const [crop, setCrop] = useState(false)
+  const [redo, setRedo] = useState(null)
+  const [redoing, setRedoing] = useState(false)
   const [fields, setFields] = useState(card.fields),
     [url, setURL] = useState(),
     [confirm, setConfirm] = useState(false)
@@ -419,6 +421,65 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
       report('Contact saved')
     }
   }
+  function manualKeys() {
+    const region = store.snapshot().settings.region
+    const baseline = normalize(card.fields || {}, region)
+    const current = normalize(fields || {}, region)
+    const saved = card.manualKeys || (card.edited ? Object.keys(labels).filter((k) => baseline[k]) : [])
+    const changed = Object.keys(labels).filter((k) => (current[k] || '') !== (baseline[k] || ''))
+    return [...new Set([...saved, ...changed])]
+  }
+  async function runRedo(mode) {
+    if (redoing) return
+    setRedoing(true)
+    try {
+      let payload
+      if (mode === 'replace') {
+        // Base the replace on the saved card (not the draft) and clear manual
+        // markers so the fresh read wins; keep matching/duplicate changes made
+        // in this dialog and the unselected side's saved fields.
+        const { edited: _edited, manualKeys: _manualKeys, ...base } = card
+        payload = withCopy(withExclude(base))
+      } else {
+        payload = draft()
+      }
+      await store.retry(payload, side)
+      report?.('Reading card again…')
+      close()
+    } catch {
+      setRedoing(false)
+      setRedo(null)
+      report?.('Could not start reading. Try again.')
+    }
+  }
+  function requestRedo() {
+    const count = manualKeys().length
+    if (count) {
+      setRedo({ count })
+      return
+    }
+    runRedo('keep')
+  }
+  if (redo)
+    return (
+      <Dialog title="Redo OCR?" close={() => !redoing && setRedo(null)}>
+        <p>
+          {redo.count} manually edited field{redo.count === 1 ? ' was' : 's were'} changed. Keep
+          those edits and refresh the rest, or replace all fields with the fresh OCR result.
+        </p>
+        <div class="actions wrap">
+          <button class="btn" disabled={redoing} onClick={() => setRedo(null)}>
+            Cancel
+          </button>
+          <button class="btn primary" disabled={redoing} onClick={() => runRedo('keep')}>
+            Keep edits
+          </button>
+          <button class="btn" disabled={redoing} onClick={() => runRedo('replace')}>
+            Replace all fields
+          </button>
+        </div>
+      </Dialog>
+    )
   if (picking)
     return (
       <Dialog title="Pick text" close={() => pick(false)}>
@@ -461,6 +522,10 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
               <Scan size={17} />
               Crop & rotate
             </button>
+            <button class="link redo-ocr" onClick={requestRedo}>
+              <RefreshCw size={17} />
+              Redo OCR
+            </button>
             {source.raw && (
               <button class="link" disabled={!url} onClick={() => pick(true)}>
                 Pick text
@@ -501,13 +566,7 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
               </summary>
               <pre>{source.raw}</pre>
               {!source.error && (
-                <button
-                  class="link"
-                  onClick={() => {
-                    store.retry(draft(), side)
-                    close()
-                  }}
-                >
+                <button class="link" onClick={requestRedo}>
                   <RefreshCw size={16} />
                   Reread with current settings
                 </button>
@@ -523,13 +582,7 @@ export function Review({ card, close, showExport, report, addBack, saveLabel = '
                     ? `${source.error} failed. Reconnect once to reload local resources.`
                     : 'No readable text or QR code found. Check the image or enter details manually.'}
                 </p>
-                <button
-                  class="link"
-                  onClick={() => {
-                    store.retry(draft(), side)
-                    close()
-                  }}
-                >
+                <button class="link" onClick={requestRedo}>
                   <RefreshCw size={16} />
                   Retry recognition
                 </button>

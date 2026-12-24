@@ -42,7 +42,7 @@ export function needsAlternateOcr(fields = {}, lines = []) {
   const phone = clean(fields.phone)
   const texts = lineTexts(lines)
 
-  // Name: too short, trailing single CJK glyph (e.g. "Jun Ha Park 与"), digits,
+  // Name: too short, trailing single CJK glyph (e.g. "Min Ho Park 与"), digits,
   // company-like, or a one-word Latin name equal to the company.
   if (
     name &&
@@ -217,7 +217,7 @@ const phoneIsValid = (raw) => {
   }
 }
 
-// Rename a garbled two-token OCR name: "Aaro nJBugg" -> "Aaron J Bugg".
+// Rename a garbled two-token OCR name: "Ale xJBugg" -> "Alex J Bugg".
 // Only applies when the second token starts lowercase (never a normal name),
 // so conventional camel-case names such as "McDonald" are untouched.
 export function repairName(value) {
@@ -361,7 +361,7 @@ export const logoish = (value) => {
   if (/^[^\p{L}\p{N}]/u.test(t) && (letters <= 3 || !/[a-z]/.test(t))) return true
   if (/[|•·>»«]/.test(t)) return true
   if (/^[A-Z0-9]{1,4}$/.test(t) && !/&/.test(t)) return true
-  // "BISHnovation": several capitals glued to a lowercase tail in one token.
+  // "VEGAnnovation": several capitals glued to a lowercase tail in one token.
   if (!/\s/.test(t) && /[A-Z]{2,}[a-z]/.test(t) && t.length > 6) return true
   return false
 }
@@ -536,7 +536,7 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
       if (!primaryBad || cand.score < 4) return false
       if (cand.score > best.score) return true
       // Same role shape: take the alternative only when its source lines are
-      // clearly more confident (e.g. "SCL Iaboratory Manager" -> "SCL Laboratory Manager").
+      // clearly more confident (e.g. "Example Iaboratory Manager" -> "Example Laboratory Manager").
       return cand.score === best.score && cand.conf > best.conf + 0.01
     },
   })
@@ -687,7 +687,7 @@ export function mergeAlternateFields({ primary = {}, primaryLines = [], alternat
   })
 
   // Notes: union, keeping primary order and appending valid new lines. A CJK
-  // alternate-script name (e.g. "Jun Ha Park 박준하") contributes its script part.
+  // alternate-script name (e.g. "Min Ho Park 박민호") contributes its script part.
   const primaryNotes = String(primary.notes || '')
     .split(/\n+/)
     .map((n) => repairAI(clean(n)))

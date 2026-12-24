@@ -84,6 +84,19 @@ test('pairing preserves user edits, merges normalized contact values and gives e
       qr: ['MECARD:N:Lee,Alex;;'],
     }
   const edited = withEdits(a, { ...a.fields, company: 'Work' })
+  // Only the field actually changed becomes manual; missing and unnormalized
+  // baseline values must not mark untouched fields as edited (this made a
+  // single edit preserve every stale field through Redo OCR).
+  const rawBaseline = withEdits(
+    { fields: { name: 'Amelia Hart', phone: '+1 415 555 0130' } },
+    { name: 'Amelia Hart', phone: '+1 415 555 0130', company: 'Work' },
+  )
+  assert.deepEqual(rawBaseline.manualKeys, ['company'])
+  assert.equal(rawBaseline.fields.phone, '+14155550130')
+  const blank = withEdits({ fields: {} }, { name: 'Amelia Hart' })
+  assert.deepEqual(blank.manualKeys, ['name'])
+  const untouched = { fields: {} }
+  assert.equal(withEdits(untouched, {}), untouched)
   const pair = withSides(edited, a, b)
   assert.equal(pair.fields.name, 'Alex Lee')
   assert.equal(pair.fields.phone, '+14155550126')

@@ -155,9 +155,9 @@ export function CameraView({ settings, paused, report, count, pairing, startPair
       .catch(() => {})
     const scanner = monitor(
       video.current,
-      async (canvas) => {
+      async (item) => {
         try {
-          await store.capture(canvas)
+          await store.capture(item)
           if (store.snapshot().settings.vibrate) navigator.vibrate?.(45)
           clearTimeout(feedback.current)
           setSaved(true)

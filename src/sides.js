@@ -7,7 +7,7 @@ export const sideKey = (id, side) => (side === 'back' ? `${id}:back` : id)
 // A saved front from earlier releases has only the original OCR and contact fields.
 export function frontOf(card) {
   if (card.front) return card.front
-  const { thumb, fields, raw, qr, lines, regions, fixed, correctedDegrees, error, identity } = card
+  const { thumb, fields, raw, qr, lines, regions, fixed, correctedDegrees, error, identity, source } = card
   return {
     thumb,
     fields,
@@ -19,6 +19,7 @@ export function frontOf(card) {
     correctedDegrees,
     error,
     identity: identity ?? storedName(raw).identity,
+    ...(source ? { source } : {}),
   }
 }
 
@@ -109,9 +110,12 @@ export function withSides(card, front, back, region) {
 
 export function withEdits(card, fields, region) {
   const normalized = normalize(fields, region)
+  // Compare against a normalized baseline: OCR/layout values may be missing or
+  // unnormalized, and an untouched field must never become "manually edited".
+  const baseline = normalize(card.fields || {}, region)
   const prior =
-    card.manualKeys || (card.edited ? Object.keys(labels).filter((k) => card.fields[k]) : [])
-  const updated = Object.keys(labels).filter((k) => normalized[k] !== card.fields[k])
+    card.manualKeys || (card.edited ? Object.keys(labels).filter((k) => baseline[k]) : [])
+  const updated = Object.keys(labels).filter((k) => (normalized[k] || '') !== (baseline[k] || ''))
   if (!updated.length) return card
   return {
     ...card,

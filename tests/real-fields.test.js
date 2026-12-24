@@ -72,8 +72,8 @@ test('name and role on one heading line split cleanly', () => {
   assert.equal(g.name, 'Morgan Vale')
   assert.equal(g.title, 'PM')
   // A title heading is not split into a name.
-  assert.equal(card('SCL Laboratory Manager', 'scl@example.org').name, '')
-  assert.equal(card('SCL Laboratory Manager', 'scl@example.org').title, 'SCL Laboratory Manager')
+  assert.equal(card('Example Laboratory Manager', 'lab@example.org').name, '')
+  assert.equal(card('Example Laboratory Manager', 'lab@example.org').title, 'Example Laboratory Manager')
 })
 
 test('stacked name lines join and multi-line title blocks stay together', () => {

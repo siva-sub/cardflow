@@ -44,6 +44,8 @@ const readState = (page) =>
           duplicateState: c.duplicateState || null,
           duplicateReviewed: !!c.duplicateReviewed,
           hasBack: !!c.back,
+          sourceId: c.front?.source?.id || c.source?.id || null,
+          backSourceId: c.back?.source?.id || null,
         }))
         .sort((a, b) => a.time - b.time),
       images,
@@ -188,6 +190,7 @@ await site(async (page, url) => {
   assert.equal(state.images.includes(a1.id), false, 'front image removed')
   assert.equal(state.images.includes(c1.id), false, 'selected card front image removed')
   assert.equal(state.images.includes(`${c1.id}:back`), false, 'back image removed')
+  assert.equal(state.images.includes(`src:${c1.sourceId}`), false, 'source removed with its only card')
   assert.ok(state.images.includes(a2.id) && state.images.includes(a3.id), 'remaining images kept')
   const promoted = state.cards.find((c) => c.id === a2.id)
   const repointed = state.cards.find((c) => c.id === a3.id)
@@ -195,6 +198,9 @@ await site(async (page, url) => {
   assert.equal(promoted.duplicateState, null)
   assert.equal(repointed.duplicateOf, a2.id, 'later copy repointed to the promoted original')
   assert.equal(repointed.duplicateState, 'high')
+  assert.ok(state.images.includes(`src:${promoted.sourceId}`), 'promoted copy keeps its source')
+  assert.ok(state.images.includes(`src:${repointed.sourceId}`), 'repointed copy keeps its source')
+  assert.equal(state.images.includes(`src:${a1.sourceId}`), false, 'deleted original source removed')
   // Duplicate tag survives on the repointed copy; Match tag stays for both
   // scans in the same contact.
   const tags = await page.evaluate(() =>
@@ -277,6 +283,7 @@ await site(async (page, url) => {
   assert.equal(state.cards.length, 2)
   assert.equal(state.cards.some((c) => c.id === dropped.id), false, 'pending scan stays deleted')
   assert.equal(state.images.includes(dropped.id), false, 'pending scan image removed')
+  assert.equal(state.images.includes(`src:${dropped.sourceId}`), false, 'pending scan source removed')
   assert.ok(state.cards.every((c) => !c.pending), 'OCR queue finished the remaining scans')
   await page.reload()
   await ready()

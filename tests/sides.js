@@ -43,6 +43,7 @@ await site(async (page, url) => {
   await rows.first().click()
   await click('Back')
   await dialog.locator('img[alt="Captured card back"]').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Redo OCR', exact: true }).count(), 1)
   await shot('both-review')
   assert.match(
     await dialog.getByLabel('Email', { exact: true }).inputValue(),
@@ -50,6 +51,7 @@ await site(async (page, url) => {
   )
   assert.match(await dialog.getByLabel('Phone', { exact: true }).inputValue(), /14155550126/)
   await click('Front')
+  assert.equal(await dialog.getByRole('button', { name: 'Redo OCR', exact: true }).count(), 1)
   await dialog.getByText('https://northline.example/maya', { exact: true }).waitFor()
   await dialog.getByLabel('Full name').fill('Incorrect guess')
   await click('Pick text')
@@ -65,6 +67,7 @@ await site(async (page, url) => {
   const archive = JSON.parse(await exportFile('Full scan archive'))
   const [record] = archive.contacts
   assert.equal(archive.contacts.length, 1)
+  assert.doesNotMatch(JSON.stringify(archive), /"source"|src:/)
   assert.equal(record.sources.length, 1)
   const source = record.sources[0]
   assert.match(source.image, /^data:image/)
@@ -80,6 +83,31 @@ await site(async (page, url) => {
   assert.equal(vcf.match(/BEGIN:VCARD/g).length, 1)
   assert.match(vcf, /14155550111/)
   assert.match(vcf, /14155550126/)
+  // Each side keeps its own original photo/frame source for later crop edits.
+  const pairState = await page.evaluate(async () => {
+    const db = await new Promise((res) => {
+      const r = indexedDB.open('cardflow:' + location.pathname)
+      r.onsuccess = () => res(r.result)
+    })
+    const getAll = (name) =>
+      new Promise((res) => {
+        const r = db.transaction(name).objectStore(name).getAll()
+        r.onsuccess = () => res(r.result)
+      })
+    const keys = await new Promise((res) => {
+      const r = db.transaction('images').objectStore('images').getAllKeys()
+      r.onsuccess = () => res(r.result)
+    })
+    const cards = await getAll('cards')
+    db.close()
+    return { cards: cards.map((c) => ({ front: c.front?.source || null, back: c.back?.source || null })), keys }
+  })
+  assert.equal(pairState.cards.length, 1)
+  const pairSources = pairState.cards[0]
+  assert.ok(pairSources.front?.id && pairSources.back?.id, 'pair keeps a source per side')
+  assert.notEqual(pairSources.front.id, pairSources.back.id)
+  assert.ok(pairState.keys.includes(`src:${pairSources.front.id}`))
+  assert.ok(pairState.keys.includes(`src:${pairSources.back.id}`))
   await rows.first().click()
   await click('Back')
   await click('Remove back')

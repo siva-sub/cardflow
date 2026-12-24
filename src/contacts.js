@@ -368,7 +368,7 @@ const logoFragment = (value) => {
   if (/^[^\p{L}\p{N}]/u.test(t) && (letters <= 3 || !/[a-z]/.test(t))) return true
   if (/[|•·>»«]/.test(t)) return true
   // OCR garble of a logo: several capitals glued to a lowercase tail in one
-  // token ("BISHnovation", "ZEDXnovation"). Normal camel-case brands ("iRobot",
+  // token ("VEGAnnovation", "ZEDXnovation"). Normal camel-case brands ("iRobot",
   // "SoraMaterials") do not have two or more leading capitals.
   if (!/\s/.test(t) && t.length > 6 && /[A-Z]{2,}[a-z]/.test(t)) return true
   return false
@@ -691,7 +691,7 @@ export function extract(lines, qr = [], region, fieldScores) {
         !(organization.test(value) && !addressHint(value)))
     ) {
       // A building or venue name printed directly above the street line belongs
-      // to the address (e.g. "Certis Paya Lebar Green").
+      // to the address (e.g. "Example Tower").
       if (!f.address) {
         const prev = candidates.find((c) => c.index === i - 1)
         if (
@@ -955,7 +955,7 @@ export function extract(lines, qr = [], region, fieldScores) {
     if (companyPick) f.company = companyPick.value
   }
   // A separate brand word printed away from the legal heading can be the first
-  // word of the company name (e.g. "INTERDICTION" + "LOGISTICS PTY LTD").
+  // word of the company name (e.g. "ACME" + "LOGISTICS PTY LTD").
   if (companyPick && legalForm.test(companyPick.value)) {
     const companyKey = key(companyPick.value)
     const brandCand = candidates.find(

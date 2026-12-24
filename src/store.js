@@ -1,6 +1,6 @@
 import { refreshIdentity } from './contacts.js'
 import { sideKey, frontOf, readSide, withSides } from './sides.js'
-import { photo, fromFile } from './capture.js'
+import { photo, fromFile, sourceRef, sourcePhoto } from './capture.js'
 import { cropSignature, matchSignatures, classifyMatch } from './crop-match.js'
 
 // Keep thumbnails in the index; larger JPEGs are fetched only on demand.
@@ -38,6 +38,24 @@ function commit(stores, action) {
 const uid = () => crypto.randomUUID()
 const readAll = (store) => request(db.transaction(store).objectStore(store).getAll())
 export const imageFor = (id) => request(db.transaction('images').objectStore('images').get(id))
+
+// Source metadata lives on the card side. Single-side cards keep it at the top
+// level; paired cards keep one per side. Old cards simply have none.
+export const sideSourceOf = (card, side = 'front') =>
+  side === 'back' ? card?.back?.source : card?.front?.source || card?.source
+
+// Original photo/frame for a side, when it was retained. `source:src:<id>` is
+// read here; `imageFor` remains the saved crop only.
+export async function sourceFor(card, side = 'front') {
+  const meta = sideSourceOf(card, side)
+  if (!meta?.id) return null
+  try {
+    const blob = await imageFor(`src:${meta.id}`)
+    return blob ? { ...meta, blob } : null
+  } catch {
+    return null
+  }
+}
 export async function init(update, message) {
   notify = update
   report = message
@@ -98,10 +116,12 @@ export async function rename(session, name) {
 export async function remove(cards, session) {
   const ids = new Set(cards.map((c) => c.id))
   const updated = new Map()
+  const dropSources = new Set()
   await commit(['cards', 'images', 'sessions'], (store) => {
     const all = store('cards').getAll()
     all.onsuccess = () => {
       const remaining = all.result.filter((c) => !ids.has(c.id))
+      const removedCards = all.result.filter((c) => ids.has(c.id))
       const remainingIds = new Set(remaining.map((c) => c.id))
       // Removing the original of a visual duplicate group: promote the
       // earliest remaining copy to be the new original and point the other
@@ -124,16 +144,29 @@ export async function remove(cards, session) {
         const { duplicateOf: _o, duplicateScore: _s, duplicateState: _t, ...rest } = card
         updated.set(card.id, { ...rest, duplicateReviewed: true })
       }
+      // Keep a shared original photo/frame while any remaining card still
+      // points at it; delete it with the last reference.
+      const usedSources = new Set()
+      for (const card of remaining) {
+        for (const id of [sideSourceOf(card, 'front')?.id, sideSourceOf(card, 'back')?.id])
+          if (id) usedSources.add(id)
+      }
+      for (const card of removedCards) {
+        for (const id of [sideSourceOf(card, 'front')?.id, sideSourceOf(card, 'back')?.id])
+          if (id && !usedSources.has(id)) dropSources.add(id)
+      }
       for (const next of updated.values()) store('cards').put(next, next.id)
       for (const id of ids) {
         store('cards').delete(id)
         store('images').delete(id)
         store('images').delete(sideKey(id, 'back'))
       }
+      for (const id of dropSources) store('images').delete(`src:${id}`)
       if (session) store('sessions').delete(session.id)
     }
   })
   for (const id of ids) cropSigs.delete(id)
+  for (const id of dropSources) storedSources.delete(id)
   publish({
     cards: data.cards.filter((c) => !ids.has(c.id)).map((c) => updated.get(c.id) || c),
     sessions: data.sessions.filter((s) => s.id !== session?.id),
@@ -238,6 +271,9 @@ export async function detachDuplicate(cardId) {
 // per crop captured this page load, roughly 100 KB each) and never enter the
 // database or exports.
 const cropSigs = new Map()
+// Source ids already written to the images store this page load. A shared
+// photo/frame blob is written once, not once per card cut from it.
+const storedSources = new Set()
 const COPY_LIMIT = 60
 const COPY_CANDIDATES = 40
 const COPY_WINDOW_MS = 10 * 60 * 1000
@@ -363,18 +399,50 @@ async function bestCropMatch(candidates, candidate) {
   }
 }
 
-export async function capture(canvas, sid = active().id) {
+export async function capture(input, sid = active().id) {
+  // Accept `{ canvas, source, quad }` from uploads/camera, or a bare canvas.
+  const item = input && input.canvas ? input : { canvas: input }
+  const source = item.source || null
   const time = Date.now()
-  const { blob, thumb } = await photo(canvas)
+  const sourceMeta = source ? sourceRef(source, item.quad) : null
+  const [{ blob, thumb }, sourceBlob] = await Promise.all([
+    photo(item.canvas),
+    source ? sourcePhoto(source) : null,
+  ])
   if (!data.sessions.some((s) => s.id === sid)) throw new Error('Session closed')
   // Signature extraction is cheap (~15 ms); the candidate comparison runs
   // after the row is saved so capture and OCR timing stay unchanged.
-  const sig = signatureFor(canvas)
-  const card = { id: uid(), sid, time, thumb, fields: {}, qr: [], raw: '', pending: true }
-  await commit(['cards', 'images'], (store) => {
-    store('cards').put(card, card.id)
-    store('images').put(blob, card.id)
-  })
+  const sig = signatureFor(item.canvas)
+  const card = {
+    id: uid(),
+    sid,
+    time,
+    thumb,
+    fields: {},
+    qr: [],
+    raw: '',
+    pending: true,
+    ...(sourceMeta ? { source: sourceMeta } : {}),
+  }
+  const write = (withSource) =>
+    commit(['cards', 'images'], (store) => {
+      store('cards').put(card, card.id)
+      store('images').put(blob, card.id)
+      if (withSource && sourceMeta && sourceBlob) store('images').put(sourceBlob, `src:${sourceMeta.id}`)
+    })
+  const freshSource = !!(sourceMeta && sourceBlob && !storedSources.has(sourceMeta.id))
+  if (freshSource) {
+    try {
+      await write(true)
+      storedSources.add(sourceMeta.id)
+    } catch {
+      // Quota or any storage failure: the card and crop must still be saved.
+      delete card.source
+      await write(false)
+    }
+  } else {
+    await write(false)
+  }
   publish({ cards: [card, ...data.cards] })
   rememberCrop(card.id, sid, time, sig)
   queueDuplicateCheck(card.id, sid, time, sig)
@@ -542,14 +610,69 @@ async function replaceImage(card, blob, key) {
   publish({ cards: data.cards.map((c) => (c.id === card.id ? card : c)) })
 }
 
-export async function adjust(card, canvas, side = 'front') {
+// Put (or clear) the source metadata on the side being changed. Single-side
+// cards keep it at the top level, paired cards under front/back.
+function setSideSource(next, side, meta) {
+  if (side === 'back') {
+    if (!next.back) return
+    if (meta) next.back = { ...next.back, source: meta }
+    else if (next.back.source) {
+      const { source: _s, ...rest } = next.back
+      next.back = rest
+    }
+  } else if (next.front) {
+    if (meta) next.front = { ...next.front, source: meta }
+    else if (next.front.source) {
+      const { source: _s, ...rest } = next.front
+      next.front = rest
+    }
+  } else if (meta) next.source = meta
+  else delete next.source
+}
+
+// Apply a new crop for one side. `sourceUpdate` is
+// `{ id, quad (normalized), width, height, turns, blob? }`: an existing source
+// only updates its quad/turns; a freshly chosen original photo carries its
+// blob and is written with the card. Manual field edits are preserved by the
+// normal reread; the pending flag is what re-runs OCR.
+export async function adjust(card, canvas, side = 'front', sourceUpdate = null) {
   const { blob, thumb } = await photo(canvas)
   const change = { thumb, fixed: true, correctedDegrees: 0, raw: '', qr: [], lines: [] }
   const next = { ...card, queue: recheck(card), pending: true, pendingSide: side }
   if (side === 'back') next.back = { ...card.back, ...change }
   else if (card.front) next.front = { ...card.front, ...change }
   else Object.assign(next, change)
-  await replaceImage(next, blob, sideKey(card.id, side))
+  const meta = sourceUpdate?.id
+    ? {
+        id: sourceUpdate.id,
+        quad: sourceUpdate.quad,
+        width: sourceUpdate.width,
+        height: sourceUpdate.height,
+        turns: sourceUpdate.turns || 0,
+      }
+    : null
+  if (meta) setSideSource(next, side, meta)
+  const target = sideKey(card.id, side)
+  const write = (withSource) =>
+    commit(['cards', 'images'], (store) => {
+      store('cards').put(next, card.id)
+      store('images').put(blob, target)
+      if (withSource && meta && sourceUpdate?.blob) store('images').put(sourceUpdate.blob, `src:${meta.id}`)
+    })
+  const freshSource = !!(meta && sourceUpdate?.blob && !storedSources.has(meta.id))
+  if (freshSource) {
+    try {
+      await write(true)
+      storedSources.add(meta.id)
+    } catch {
+      // The chosen original could not be stored (quota); keep the new crop.
+      setSideSource(next, side, null)
+      await write(false)
+    }
+  } else {
+    await write(false)
+  }
+  publish({ cards: data.cards.map((c) => (c.id === card.id ? next : c)) })
   processNext()
 }
 
@@ -564,19 +687,53 @@ export async function saveBoth(front, back, existing) {
     qr: [],
   }
   if (existing && !data.cards.some((c) => c.id === card.id)) throw new Error('Card removed')
+  // Per-side originals: a new front shot carries its source; an existing front
+  // keeps the source already on the card. The back normally arrives from the
+  // camera/uploader with its own source.
+  const frontRef = !existing && front.source ? sourceRef(front.source, front.quad) : null
+  const backRef = back.source ? sourceRef(back.source, back.quad) : null
+  const frontMeta = frontRef || sideSourceOf(card, 'front') || null
+  const backMeta = backRef || sideSourceOf(card, 'back') || null
+  const [frontSourceBlob, backSourceBlob] = await Promise.all([
+    frontRef ? sourcePhoto(front.source) : null,
+    backRef ? sourcePhoto(back.source) : null,
+  ])
+  const frontSide = { ...frontOf(card), ...(frontMeta ? { source: frontMeta } : {}) }
+  const backSide = { thumb: back.thumb, raw: '', qr: [], ...(backMeta ? { source: backMeta } : {}) }
   const next = {
     ...card,
     queue: recheck(card),
-    front: frontOf(card),
-    back: { thumb: back.thumb, raw: '', qr: [] },
+    front: frontSide,
+    back: backSide,
     pending: true,
     pendingSide: existing ? 'back' : 'front',
   }
-  await commit(['cards', 'images'], (store) => {
-    store('cards').put(next, card.id)
-    if (!existing) store('images').put(front.blob, card.id)
-    store('images').put(back.blob, sideKey(card.id, 'back'))
-  })
+  const fresh = []
+  if (frontRef && frontSourceBlob && !storedSources.has(frontRef.id)) fresh.push([frontRef.id, frontSourceBlob])
+  if (backRef && backSourceBlob && !storedSources.has(backRef.id)) fresh.push([backRef.id, backSourceBlob])
+  const write = (withSources) =>
+    commit(['cards', 'images'], (store) => {
+      store('cards').put(next, card.id)
+      if (!existing) store('images').put(front.blob, card.id)
+      store('images').put(back.blob, sideKey(card.id, 'back'))
+      if (withSources) for (const [id, blob] of fresh) store('images').put(blob, `src:${id}`)
+    })
+  if (fresh.length) {
+    try {
+      await write(true)
+      for (const [id] of fresh) storedSources.add(id)
+    } catch {
+      // Keep the pair; drop only the sources that could not be stored.
+      for (const [id] of fresh) {
+        if (frontSide.source?.id === id) delete frontSide.source
+        if (backSide.source?.id === id) delete backSide.source
+        if (next.source?.id === id) delete next.source
+      }
+      await write(false)
+    }
+  } else {
+    await write(false)
+  }
   publish({
     cards: existing ? data.cards.map((c) => (c.id === card.id ? next : c)) : [next, ...data.cards],
   })
@@ -586,9 +743,21 @@ export async function saveBoth(front, back, existing) {
 export async function removeBack(card) {
   const next = withSides(card, card.front, undefined, data.settings.region)
   next.queue = recheck(card)
+  const backSource = card.back?.source?.id
+  // The back's source is removed only when nothing else still references it.
+  const used = new Set()
+  const keepFront = card.front?.source?.id || card.source?.id || next.front?.source?.id || next.source?.id
+  if (keepFront) used.add(keepFront)
+  for (const c of data.cards) {
+    if (c.id === card.id) continue
+    for (const id of [sideSourceOf(c, 'front')?.id, sideSourceOf(c, 'back')?.id]) if (id) used.add(id)
+  }
+  const dropSource = backSource && !used.has(backSource)
   await commit(['cards', 'images'], (store) => {
     store('cards').put(next, card.id)
     store('images').delete(sideKey(card.id, 'back'))
+    if (dropSource) store('images').delete(`src:${backSource}`)
   })
+  if (dropSource) storedSources.delete(backSource)
   publish({ cards: data.cards.map((c) => (c.id === card.id ? next : c)) })
 }

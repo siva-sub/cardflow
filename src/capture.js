@@ -15,6 +15,65 @@ export function fit(image, max = 2350) {
   return fitCanvas(image, max)
 }
 
+// ---- original source retention ---------------------------------------------
+// A card crop is always derived from a fitted full source image. The source is
+// kept once per source canvas (uploaded photo, camera frame or pair side), so
+// several cards from the same photo share one JPEG and one id. The metadata on
+// the card side is `{ id, quad, width, height, turns }`; quad is TL,TR,BR,BL
+// normalized 0..1 in source pixels and turns counts clockwise quarter turns
+// applied on top of the rectified source region.
+const sourceIds = new WeakMap()
+const sourceBlobs = new WeakMap()
+const clamp01 = (n) => Math.max(0, Math.min(1, n))
+
+export function sourceRef(source, quad) {
+  if (!source || !(source.width > 0) || !(source.height > 0)) return null
+  let id = sourceIds.get(source)
+  if (!id) {
+    id = crypto.randomUUID()
+    sourceIds.set(source, id)
+  }
+  const points =
+    Array.isArray(quad) && quad.length === 4
+      ? quad.map((p) => {
+          const x = Array.isArray(p) ? p[0] : p.x
+          const y = Array.isArray(p) ? p[1] : p.y
+          return [clamp01(x / source.width), clamp01(y / source.height)]
+        })
+      : [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ]
+  return { id, quad: points, width: source.width, height: source.height, turns: 0 }
+}
+
+// JPEG for one source, encoded at most once per canvas. ~0.65-1.4 MB for a
+// 3400 px upload and ~0.4-0.9 MB for a 2800 px camera frame.
+export function sourcePhoto(source) {
+  if (!source) return Promise.resolve(null)
+  let blob = sourceBlobs.get(source)
+  if (!blob) {
+    blob = new Promise((resolve) => {
+      try {
+        source.toBlob((out) => resolve(out || null), 'image/jpeg', 0.9)
+      } catch {
+        resolve(null)
+      }
+    })
+    sourceBlobs.set(source, blob)
+  }
+  return blob
+}
+
+export const fullFrameQuad = (source) => [
+  { x: 0, y: 0 },
+  { x: source.width, y: 0 },
+  { x: source.width, y: source.height },
+  { x: 0, y: source.height },
+]
+
 const pixels = (c) =>
   c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height)
 
@@ -187,10 +246,15 @@ export async function fromFile(file, layout) {
   // Bound full RGBA copies on memory-constrained phones.
   const c = fit(bitmap, matchMedia('(max-width: 850px)').matches ? 2560 : 3400)
   bitmap.close()
+  // Every returned crop carries the fitted full photo as its source and the
+  // quad it was cut from, so Crop & rotate can later extend the region.
+  const item = (canvas, quad) => (canvas ? { canvas, source: c, quad: quad || fullFrameQuad(c) } : null)
   // Explicit grids keep using fixed cell boxes.
   if (layout) {
     const image = pixels(c)
-    return locate(image, layout).map((corners) => rectify(image, corners, false))
+    return locate(image, layout)
+      .map((corners) => item(rectify(image, corners, false), corners))
+      .filter(Boolean)
   }
   let result = null
   try {
@@ -202,17 +266,27 @@ export async function fromFile(file, layout) {
   // Contact-QR-only uploads are kept whole before card crops and dense-page
   // handling, so the quiet zone survives both a spurious model crop and a
   // tight QR-quad rectification.
-  if (nearSquare && (await qrOnlyUpload(c, result))) return [fit(c)]
+  if (nearSquare && (await qrOnlyUpload(c, result))) return [item(fit(c), fullFrameQuad(c))].filter(Boolean)
   if (result?.cards?.length) {
     const mask = { width: result.width, height: result.height, labels: result.labels }
-    return result.cards.map((card) => cropDetectedCard(c, mask, card)).filter(Boolean)
+    return result.cards
+      .map((card) => {
+        const crop = cropDetectedCard(c, mask, card)
+        if (!crop) return null
+        const sx = c.width / result.width,
+          sy = c.height / result.height
+        const quad = (card.quad || []).map((p) => ({ x: p.x * sx, y: p.y * sy }))
+        return item(crop, quad.length === 4 ? quad : fullFrameQuad(c))
+      })
+      .filter(Boolean)
   }
   const image = pixels(c)
   const whole = gridQuads(image, { rows: 1, cols: 1 })[0]
   // A dense page is never saved as a card, unless a contact QR marks the crop.
   if (result?.dense || (nearSquare && densePage(image, whole))) {
     const picked = preferCode(image, [], await contactCodes(c))
-    if (picked.length) return picked.map((corners) => rectify(image, corners, true))
+    if (picked.length)
+      return picked.map((corners) => item(rectify(image, corners, true), corners)).filter(Boolean)
     return []
   }
   if (!result) {
@@ -222,10 +296,11 @@ export async function fromFile(file, layout) {
       regions = preferCode(image, regions, await contactCodes(c))
       if (!regions.length) return []
     }
-    if (regions.length) return regions.map((corners) => rectify(image, corners, true))
+    if (regions.length)
+      return regions.map((corners) => item(rectify(image, corners, true), corners)).filter(Boolean)
   }
   // If no border is visible, assume an already cropped card.
-  return [fit(c)]
+  return [item(fit(c), fullFrameQuad(c))].filter(Boolean)
 }
 
 export function photo(c) {
@@ -486,7 +561,8 @@ export function monitor(video, capture, update, layout, single = false) {
     const big = frame(video, 2800)
     if (!items.length) {
       // A shutter tap with nothing detected still saves the framed photo once.
-      if (!layout && manual && !latest.length) capture(big)
+      if (!layout && manual && !latest.length)
+        capture({ canvas: big, source: big, quad: fullFrameQuad(big) })
       return
     }
     const W = detect.width,
@@ -597,13 +673,19 @@ export function monitor(video, capture, update, layout, single = false) {
         x: (p.x * big.width) / W,
         y: (p.y * big.height) / H,
       }))
-      let crop = null
+      let crop = null,
+        sourceQuad = corners
       if (mask && resultCards.length) {
         const card = matchCard(resultCards, corners, big.width, big.height)
         if (card) {
           // Two ready tracks can resolve to the same clean scan card. Saving it
           // twice wrote the same crop as two rows; one capture is enough.
           if (!claimCard(used, card)) continue
+          const quad = (card.quad || []).map((p) => ({
+            x: (p.x * big.width) / card.width,
+            y: (p.y * big.height) / card.height,
+          }))
+          if (quad.length === 4) sourceQuad = quad
           try {
             crop = cropDetectedCard(big, mask, card)
           } catch {
@@ -615,7 +697,7 @@ export function monitor(video, capture, update, layout, single = false) {
         full ??= pixels(big)
         crop = rectify(full, corners, !layout)
       }
-      capture(crop)
+      capture({ canvas: crop, source: big, quad: sourceQuad })
     }
     // Save every other clean card in the capture scan once a batch is triggered,
     // so a steady pile is captured whole instead of one card at a time.
@@ -629,6 +711,10 @@ export function monitor(video, capture, update, layout, single = false) {
           history.y = c.cy
           continue
         }
+        const sourceQuad = (c.card.quad || []).map((p) => ({
+          x: (p.x * big.width) / result.width,
+          y: (p.y * big.height) / result.height,
+        }))
         let crop = null
         try {
           crop = cropDetectedCard(big, mask, c.card)
@@ -645,7 +731,11 @@ export function monitor(video, capture, update, layout, single = false) {
         }
         saved.push({ signature: c.signature, x: c.cx, y: c.cy, diag: c.diag, seen: performance.now(), scanOnly: true })
         if (saved.length > HISTORY.max) saved.shift()
-        capture(crop)
+        capture({
+          canvas: crop,
+          source: big,
+          quad: sourceQuad.length === 4 ? sourceQuad : fullFrameQuad(big),
+        })
       }
     }
   }
